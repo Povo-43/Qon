@@ -1,8 +1,9 @@
 package com.example.ailearning.data.remote.model
 
-import kotlinx.serialization.Serializable
+// NOTE: これらの DTO は Gson（converter-gson）で送受信される。
+// マルチモーダル（画像添付）のため content を Any?（String または parts 配列）にしているため、
+// kotlinx.serialization は使わない。
 
-@Serializable
 data class OpenAiChatRequest(
     val model: String,
     val messages: List<OpenAiMessage>,
@@ -11,29 +12,47 @@ data class OpenAiChatRequest(
     val max_tokens: Int? = null
 )
 
-@Serializable
+/**
+ * content はテキスト文字列、またはマルチモーダル parts 配列
+ * （[OpenAiContentPart] のリスト）のいずれかを許容する。
+ */
 data class OpenAiMessage(
     val role: String,
-    val content: String
+    val content: Any?
 )
 
-@Serializable
+/** OpenAI互換 API のマルチモーダル content part */
+data class OpenAiContentPart(
+    val type: String,  // "text" / "image_url"
+    val text: String? = null,
+    val image_url: OpenAiImageUrl? = null
+) {
+    companion object {
+        fun text(text: String) = OpenAiContentPart(type = "text", text = text)
+        fun imageBase64(mimeType: String, base64Data: String) = OpenAiContentPart(
+            type = "image_url",
+            image_url = OpenAiImageUrl(url = "data:$mimeType;base64,$base64Data")
+        )
+    }
+}
+
+data class OpenAiImageUrl(
+    val url: String
+)
+
 data class OpenAiResponseFormat(
     val type: String
 )
 
-@Serializable
 data class OpenAiChatResponse(
     val choices: List<OpenAiChoice> = emptyList(),
     val usage: OpenAiUsage? = null
 )
 
-@Serializable
 data class OpenAiChoice(
     val message: OpenAiMessage
 )
 
-@Serializable
 data class OpenAiUsage(
     val total_tokens: Int = 0
 )

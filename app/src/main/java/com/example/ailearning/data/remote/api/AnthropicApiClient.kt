@@ -2,6 +2,7 @@ package com.example.ailearning.data.remote.api
 
 import com.example.ailearning.data.remote.model.AnthropicRequest
 import com.example.ailearning.data.remote.model.AnthropicResponse
+import com.example.ailearning.data.remote.model.AnthropicContent
 import com.example.ailearning.data.remote.model.AnthropicMessage
 import com.example.ailearning.data.remote.model.ModelListResponse
 import com.example.ailearning.data.remote.model.sanitizeChatModelIds
@@ -67,8 +68,16 @@ class AnthropicApiClient @Inject constructor(
         try {
             val systemPrompt = buildSystemPrompt(request)
             val userPrompt = buildUserPrompt(request)
-            
-            val messages = listOf(AnthropicMessage("user", userPrompt))
+
+            // ユーザーメッセージ: 教材画像（あれば）→ 指示テキスト
+            val contentBlocks = buildList {
+                request.materialImages.forEach { image ->
+                    add(AnthropicContent.imageBase64(image.mimeType, image.base64Data))
+                }
+                add(AnthropicContent.text(userPrompt))
+            }
+
+            val messages = listOf(AnthropicMessage("user", contentBlocks))
             
             val req = AnthropicRequest(
                 model = model,
@@ -96,7 +105,8 @@ class AnthropicApiClient @Inject constructor(
             }
 
             val body = response.body() ?: return@withContext Result.failure(Exception("Empty response"))
-            val content = body.content.firstOrNull()?.text ?: return@withContext Result.failure(Exception("No content"))
+            val content = body.content.firstOrNull { it.type == "text" }?.text
+                ?: return@withContext Result.failure(Exception("No content"))
 
             val questions = QuestionJsonParser.parse(content)
             
@@ -230,6 +240,7 @@ class AnthropicApiClient @Inject constructor(
     }
 
     private fun buildSystemPrompt(request: GenerateQuestionsRequest): String {
+        val hasMaterial = request.materialText.isNotBlank() || request.materialImages.isNotEmpty()
         return """
             あなたは優秀な問題作成AIです。以下の条件で4択問題を作成してください。
 
@@ -242,7 +253,7 @@ class AnthropicApiClient @Inject constructor(
             - 難易度: ${request.difficultyStart}〜${request.difficultyEnd} (1:易しい〜5:難しい)
             - 問題数: ちょうど${request.count}問（必ず${request.count}個の要素を出力）
             - 重複回避: 既出問題と類似しないこと
-            - 解説は各問2〜3文程度にまとめる
+            ${if (hasMaterial) "- 出題元教材（メモ・添付画像）が示された場合は、その内容・用語・数値の範囲から出題すること（教材に含まれない発展的内容は出さない）\n" else ""}- 解説は各問2〜3文程度にまとめる
             - 出力形式: JSONのみ（前後に説明文やコードフェンスを付けない）
 
             JSON形式:
@@ -262,13 +273,17 @@ class AnthropicApiClient @Inject constructor(
             correctAnswer は 0〜3 のインデックス（0 が options の先頭）です。
         """.trimIndent()
     }
-    
+
     private fun buildUserPrompt(request: GenerateQuestionsRequest): String {
         val previous = request.previousQuestions.joinToString("\n") { "- ${it.questionText} (${it.category}, 難易度${it.difficulty})" }
         val exclude = request.excludeQuestionIds.joinToString(", ")
+        val material = QuestionPromptSections.material(request)
+        val trends = QuestionPromptSections.trends(request)
         return """
             以下の条件で${request.count}問の4択問題を生成してください。
 
+            ${if (material.isNotBlank()) "$material\n" else ""}
+            ${if (trends.isNotBlank()) "$trends\n" else ""}
             ${if (previous.isNotBlank()) "既出問題（重複しないよう注意）:\n$previous\n" else ""}
             ${if (exclude.isNotBlank()) "除外ID: $exclude\n" else ""}
             ${if (request.categories.isNotEmpty()) "対象分野: ${request.categories.joinToString(", ")}\n" else ""}

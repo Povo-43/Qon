@@ -16,7 +16,15 @@ data class GeminiContent(
 
 @Serializable
 data class GeminiPart(
-    val text: String
+    val text: String? = null,
+    val inlineData: GeminiInlineData? = null
+)
+
+/** Gemini に画像を添付するためのパート（base64） */
+@Serializable
+data class GeminiInlineData(
+    val mimeType: String,
+    val data: String
 )
 
 @Serializable

@@ -115,6 +115,8 @@ data class LearningSet(
     val category: String,          // 科目
     val unit: String,              // 単元
     val scope: String,             // 学習範囲（自由記述）
+    val materialText: String = "",        // 出題元の教材メモ（AIプロンプトに含まれる）
+    val materialImages: List<String> = emptyList(), // 出題元の教材画像パス（内部ストレージ・AIに添付）
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
     val isActive: Boolean = true
@@ -478,13 +480,36 @@ data class GenerateQuestionsRequest(
     val difficultyRange: IntRange = 1..5,
     val categories: List<String> = emptyList(),
     val excludeQuestionIds: List<String> = emptyList(),
-    val previousQuestions: List<QuestionSummary> = emptyList()
+    val previousQuestions: List<QuestionSummary> = emptyList(),
+    val materialText: String = "",                      // 出題元の教材メモ
+    val materialImages: List<MaterialImage> = emptyList(), // 出題元の教材画像（base64・マルチモーダル添付）
+    val trendSummary: QuestionTrendSummary? = null      // 既出問題の傾向（分野別出題数・難易度分布・分野別正答率）
 )
 
 data class QuestionSummary(
     val questionText: String,
     val category: String,
     val difficulty: Int
+)
+
+/** プロンプトに添付する教材画像 */
+data class MaterialImage(
+    val mimeType: String,   // 常に "image/jpeg"（保存時に圧縮される）
+    val base64Data: String
+)
+
+/** 既出問題の傾向サマリー（GenerateQuestionsUseCase が DB から集計する） */
+data class QuestionTrendSummary(
+    val totalQuestions: Int,
+    val categoryTrends: List<CategoryTrend> = emptyList(),
+    val difficultyCounts: Map<Int, Int> = emptyMap()
+)
+
+data class CategoryTrend(
+    val category: String,
+    val questionCount: Int,
+    val attempts: Int = 0,
+    val correct: Int = 0
 )
 
 // 問題生成レスポンス
@@ -545,6 +570,27 @@ class OpenAiApiClient @Inject constructor(
     // ...
 }
 ```
+
+### 4.4 問題生成プロンプトの構成
+
+問題生成プロンプトは 3 プロバイダ（Gemini / OpenAI互換 / Anthropic）で共通の構成にする。
+共通セクションは `data/remote/api/QuestionPromptSections` でレンダリングする。
+
+| セクション | 内容 | 出所 |
+|-----------|------|------|
+| 基本情報 | 教科・科目・単元・学習範囲・難易度・問題数 | LearningSet / リクエストパラメータ |
+| 出題元教材 | 教材メモ（自由記述）+ 教材画像（最大5枚・base64） | LearningSet.materialText / materialImages |
+| 既出問題の傾向 | 分野別出題数・難易度分布・分野別正答率（弱点） | QuestionTrendSummary（UseCase が DB から集計） |
+| 既出問題一覧 | 直近20問の問題文・分野・難易度（重複回避用） | QuestionRepository.getRecentQuestions |
+| 出力指示 | JSON形式・解説の分量 | 固定 |
+
+- 教材画像はマルチモーダルで添付する:
+  - Gemini: `parts` に `inlineData`（base64）パート
+  - OpenAI互換: user メッセージの `content` を parts 配列化（`image_url` + data URL）
+  - Anthropic: content ブロック配列（`image` ソース type=base64）
+  - 画像はAnthropic/Gemini/OpenAIいずれも「画像ブロック → 指示テキスト」の順で並べる
+- 教材画像は保存時に長辺 1600px・JPEG 品質 82 にダウンサンプルされる（`MaterialImageStore`）。
+- 画像がない従来型のテキストのみのリクエストでは、マルチモーダルパートは付与されない。
 
 ---
 

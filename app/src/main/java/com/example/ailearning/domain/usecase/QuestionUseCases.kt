@@ -1,6 +1,10 @@
 package com.example.ailearning.domain.usecase
 
+import com.example.ailearning.data.local.file.MaterialImageStore
+import com.example.ailearning.domain.model.CategoryTrend
 import com.example.ailearning.domain.model.Question
+import com.example.ailearning.domain.model.QuestionTrendSummary
+import com.example.ailearning.domain.model.QuestionWithStats
 import com.example.ailearning.domain.repository.AiRepository
 import com.example.ailearning.domain.repository.LearningSetRepository
 import com.example.ailearning.domain.repository.QuestionRepository
@@ -10,31 +14,43 @@ import javax.inject.Inject
 class GenerateQuestionsUseCase @Inject constructor(
     private val aiRepository: AiRepository,
     private val questionRepository: QuestionRepository,
-    private val learningSetRepository: LearningSetRepository
+    private val learningSetRepository: LearningSetRepository,
+    private val materialImageStore: MaterialImageStore
 ) {
     operator suspend fun invoke(learningSetId: String, count: Int = 10): Result<List<Question>> {
         return invoke(learningSetId, count, emptyList())
     }
-    
+
     operator suspend fun invoke(learningSetId: String, count: Int, excludeIds: List<String>): Result<List<Question>> {
         return try {
             val learningSetResult = learningSetRepository.getByIdOnce(learningSetId)
             if (learningSetResult.isFailure) return Result.failure(learningSetResult.exceptionOrNull() ?: Exception("Learning set not found"))
-            
+
             val learningSet = learningSetResult.getOrNull() ?: return Result.failure(Exception("Learning set not found"))
-            
+
             val existingQuestions = questionRepository.getRecentQuestions(learningSetId, 50).getOrElse { emptyList() }
             val recentExcludeIds = existingQuestions.map { it.id }
             val allExcludeIds = (recentExcludeIds + excludeIds).distinct()
             val previousQuestions = existingQuestions.take(20).map { q ->
                 com.example.ailearning.domain.model.QuestionSummary(q.questionText, q.category, q.difficulty)
             }
-            
+
+            // 出題元教材（テキスト + 画像）
+            val materialImages = materialImageStore.loadMaterialImages(learningSet.materialImages)
+
+            // 既出問題の傾向（分野別出題数・難易度分布・分野別正答率）
+            val trendSummary = buildTrendSummary(
+                questionRepository.getQuestionsWithStats(learningSetId, TREND_FETCH_LIMIT).getOrElse { emptyList() }
+            )
+
             val request = GenerateQuestionsRequest(
                 learningSet = learningSet,
                 count = count,
                 excludeQuestionIds = allExcludeIds,
-                previousQuestions = previousQuestions
+                previousQuestions = previousQuestions,
+                materialText = learningSet.materialText,
+                materialImages = materialImages,
+                trendSummary = trendSummary
             )
             
             val response = aiRepository.generateQuestions(request).getOrThrow()
@@ -70,6 +86,37 @@ class GenerateQuestionsUseCase @Inject constructor(
         } catch (e: Exception) {
             Result.failure(e)
         }
+    }
+
+    /**
+     * 保有する問題から「知識の傾向」サマリーを作る。
+     * - 分野別: 出題数と回答統計（正答率＝学習者の弱点把握に使う）
+     * - 難易度: 分布（偏りを避けた出題指示に使う）
+     */
+    private fun buildTrendSummary(stats: List<QuestionWithStats>): QuestionTrendSummary? {
+        if (stats.isEmpty()) return null
+        val categoryTrends = stats
+            .groupBy { it.question.category }
+            .map { (category, list) ->
+                CategoryTrend(
+                    category = category,
+                    questionCount = list.size,
+                    attempts = list.sumOf { it.attempts },
+                    correct = list.sumOf { it.correct }
+                )
+            }
+            .sortedWith(compareByDescending<CategoryTrend> { it.questionCount }.thenBy { it.category })
+        val difficultyCounts = stats.groupingBy { it.question.difficulty }.eachCount()
+        return QuestionTrendSummary(
+            totalQuestions = stats.size,
+            categoryTrends = categoryTrends,
+            difficultyCounts = difficultyCounts
+        )
+    }
+
+    companion object {
+        /** 傾向集計のために引く最大件数 */
+        const val TREND_FETCH_LIMIT = 500
     }
 }
 

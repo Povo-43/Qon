@@ -3,6 +3,7 @@ package com.example.ailearning.data.remote.api
 import com.example.ailearning.data.remote.model.GeminiRequest
 import com.example.ailearning.data.remote.model.GeminiResponse
 import com.example.ailearning.data.remote.model.GeminiContent
+import com.example.ailearning.data.remote.model.GeminiInlineData
 import com.example.ailearning.data.remote.model.GeminiPart
 import com.example.ailearning.data.remote.model.GeminiGenerationConfig
 import com.example.ailearning.data.remote.model.GeminiModelListResponse
@@ -56,9 +57,17 @@ class GeminiApiClient @Inject constructor(
     override suspend fun generateQuestions(request: GenerateQuestionsRequest): Result<GenerateQuestionsResponse> = withContext(ioDispatcher) {
         try {
             val prompt = buildPrompt(request)
-            
+
+            // 教材画像を先に添付し、続けて指示テキストを送る
+            val parts = buildList {
+                request.materialImages.forEach { image ->
+                    add(GeminiPart(inlineData = GeminiInlineData(mimeType = image.mimeType, data = image.base64Data)))
+                }
+                add(GeminiPart(text = prompt))
+            }
+
             val contents = listOf(
-                GeminiContent("user", listOf(GeminiPart(prompt)))
+                GeminiContent("user", parts)
             )
             
             val req = GeminiRequest(
@@ -235,6 +244,8 @@ class GeminiApiClient @Inject constructor(
     private fun buildPrompt(request: GenerateQuestionsRequest): String {
         val previous = request.previousQuestions.joinToString("\n") { "- ${it.questionText} (${it.category}, 難易度${it.difficulty})" }
         val exclude = request.excludeQuestionIds.joinToString(", ")
+        val material = QuestionPromptSections.material(request)
+        val trends = QuestionPromptSections.trends(request)
         return """
             あなたは優秀な問題作成AIです。以下の条件で4択問題を作成してください。
 
@@ -247,6 +258,8 @@ class GeminiApiClient @Inject constructor(
             - 難易度: ${request.difficultyStart}〜${request.difficultyEnd} (1:易しい〜5:難しい)
             - 問題数: ちょうど${request.count}問（必ず${request.count}個の要素を出力）
             ${if (request.categories.isNotEmpty()) "- 対象分野: ${request.categories.joinToString(", ")}\n" else ""}
+            ${if (material.isNotBlank()) "$material\n" else ""}
+            ${if (trends.isNotBlank()) "$trends\n" else ""}
             ${if (previous.isNotBlank()) "既出問題（重複しないよう注意）:\n$previous\n" else ""}
             ${if (exclude.isNotBlank()) "除外ID: $exclude\n" else ""}
             - 解説は各問2〜3文程度にまとめる

@@ -1,5 +1,6 @@
 package com.example.ailearning.presentation.viewmodel
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ailearning.domain.model.LearningSet
@@ -17,6 +18,7 @@ class LearningSetViewModel : ViewModel() {
     private val createLearningSetUseCase = AppContainer.createLearningSetUseCase
     private val updateLearningSetUseCase = AppContainer.updateLearningSetUseCase
     private val deleteLearningSetUseCase = AppContainer.deleteLearningSetUseCase
+    private val materialImageStore = AppContainer.materialImageStore
 
     private val _learningSets = MutableStateFlow<List<LearningSet>>(emptyList())
     val learningSets: StateFlow<List<LearningSet>> = _learningSets
@@ -43,31 +45,82 @@ class LearningSetViewModel : ViewModel() {
         subject: String,
         category: String,
         unit: String,
-        scope: String
+        scope: String,
+        materialText: String = "",
+        materialImageUris: List<Uri> = emptyList()
     ): Result<LearningSet> {
         _error.value = null
-        val result = createLearningSetUseCase(name, subject, category, unit, scope)
+        val result = createLearningSetUseCase(name, subject, category, unit, scope, materialText)
         if (result.isFailure) {
             _error.value = result.exceptionOrNull()?.message ?: "学習セットの作成に失敗しました"
-        } else {
-            // 作成直後に裏でAI問題を事前生成しておく
-            result.getOrNull()?.id?.let { id ->
-                com.example.ailearning.presentation.work.QuestionPrefetchScheduler.requestPrefetch(
-                    com.example.ailearning.di.AppContainer.appContext, id
-                )
-            }
+            return result
         }
-        return result
+
+        val set = result.getOrThrow()
+
+        // 選択された教材画像を内部ストレージに保存して紐付ける
+        if (materialImageUris.isNotEmpty()) {
+            materialImageStore.saveFromUris(set.id, materialImageUris)
+                .onSuccess { paths ->
+                    updateLearningSetUseCase(set.copy(materialImages = paths))
+                }
+                .onFailure { e ->
+                    _error.value = "教材画像を保存できませんでした: ${e.message}"
+                }
+        }
+
+        // 作成直後に裏でAI問題を事前生成しておく
+        com.example.ailearning.presentation.work.QuestionPrefetchScheduler.requestPrefetch(
+            com.example.ailearning.di.AppContainer.appContext, set.id
+        )
+        return Result.success(set)
     }
 
-    fun updateLearningSet(set: LearningSet) {
-        viewModelScope.launch {
-            _isLoading.value = true
-            _error.value = null
-            val result = updateLearningSetUseCase(set)
+    /**
+     * 学習セットを更新する（教材メモ・教材画像を含む）。
+     *
+     * @param keptImagePaths 削除されずに残る既存の教材画像パス
+     * @param removedImagePaths ユーザーが削除した既存の教材画像パス（ファイルも削除する）
+     * @param newImageUris 新しく追加された教材画像（内容URI）
+     * @return 更新に成功したら true
+     */
+    suspend fun updateLearningSet(
+        set: LearningSet,
+        materialText: String = set.materialText,
+        keptImagePaths: List<String> = set.materialImages,
+        removedImagePaths: List<String> = emptyList(),
+        newImageUris: List<Uri> = emptyList()
+    ): Boolean {
+        _isLoading.value = true
+        _error.value = null
+        try {
+            // 新規画像を保存
+            val newPaths = if (newImageUris.isEmpty()) {
+                emptyList()
+            } else {
+                materialImageStore.saveFromUris(set.id, newImageUris).getOrElse {
+                    _error.value = "教材画像を保存できませんでした: ${it.message}"
+                    return false
+                }
+            }
+
+            // 削除された画像のファイルを片付ける
+            if (removedImagePaths.isNotEmpty()) {
+                materialImageStore.delete(removedImagePaths)
+            }
+
+            val result = updateLearningSetUseCase(
+                set.copy(
+                    materialText = materialText,
+                    materialImages = keptImagePaths + newPaths
+                )
+            )
             if (result.isFailure) {
                 _error.value = result.exceptionOrNull()?.message ?: "更新に失敗しました"
+                return false
             }
+            return true
+        } finally {
             _isLoading.value = false
         }
     }
@@ -76,6 +129,12 @@ class LearningSetViewModel : ViewModel() {
         viewModelScope.launch {
             _isLoading.value = true
             _error.value = null
+            // 教材画像ファイルを先に片付ける
+            findById(id)?.let { set ->
+                if (set.materialImages.isNotEmpty()) {
+                    materialImageStore.delete(set.materialImages)
+                }
+            }
             val result = deleteLearningSetUseCase(id)
             if (result.isSuccess) {
                 onDeleted()

@@ -13,10 +13,11 @@ class CreateLearningSetUseCase @Inject constructor(
         subject: String,
         category: String,
         unit: String,
-        scope: String
+        scope: String,
+        materialText: String = ""
     ): Result<LearningSet> {
         return try {
-            val set = LearningSet.create(name, subject, category, unit, scope)
+            val set = LearningSet.create(name, subject, category, unit, scope, materialText)
             repository.insert(set).getOrThrow()
             Result.success(set)
         } catch (e: Exception) {

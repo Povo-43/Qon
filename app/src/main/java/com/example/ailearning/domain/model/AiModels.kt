@@ -10,7 +10,13 @@ data class GenerateQuestionsRequest(
     val difficultyEnd: Int = 5,
     val categories: List<String> = emptyList(),
     val excludeQuestionIds: List<String> = emptyList(),
-    val previousQuestions: List<QuestionSummary> = emptyList()
+    val previousQuestions: List<QuestionSummary> = emptyList(),
+    /** 出題元の教材メモ（自由記述）。空なら未指定。 */
+    val materialText: String = "",
+    /** 出題元の教材画像（base64）。空なら添付なし。 */
+    val materialImages: List<MaterialImage> = emptyList(),
+    /** 既出問題の傾向（分野別出題数・難易度分布・分野別正答率）。 */
+    val trendSummary: QuestionTrendSummary? = null
 )
 
 @Serializable
@@ -19,6 +25,35 @@ data class QuestionSummary(
     val category: String,
     val difficulty: Int
 )
+
+/** プロンプトに添付する教材画像 */
+@Serializable
+data class MaterialImage(
+    val mimeType: String,
+    val base64Data: String
+)
+
+/** 既出問題の傾向サマリー（問題生成プロンプトに渡す） */
+@Serializable
+data class QuestionTrendSummary(
+    val totalQuestions: Int,
+    /** 分野別の出題数と正答データ（出題数の多い順） */
+    val categoryTrends: List<CategoryTrend> = emptyList(),
+    /** 難易度 → 出題数 */
+    val difficultyCounts: Map<Int, Int> = emptyMap()
+)
+
+@Serializable
+data class CategoryTrend(
+    val category: String,
+    val questionCount: Int,
+    val attempts: Int = 0,
+    val correct: Int = 0
+) {
+    /** 分野別正答率（0.0..1.0）。未回答なら null */
+    val accuracy: Double?
+        get() = if (attempts > 0) correct.toDouble() / attempts else null
+}
 
 @Serializable
 data class GenerateQuestionsResponse(

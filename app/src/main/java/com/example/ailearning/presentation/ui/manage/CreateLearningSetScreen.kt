@@ -1,21 +1,38 @@
 package com.example.ailearning.presentation.ui.manage
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
+import com.example.ailearning.data.local.file.MaterialImageStore
 import com.example.ailearning.domain.model.LearningSet
 import com.example.ailearning.presentation.ui.components.AppTopBar
 import com.example.ailearning.presentation.viewmodel.LearningSetViewModel
+import java.io.File
 
 @Composable
 fun CreateLearningSetScreen(
@@ -30,11 +47,16 @@ fun CreateLearningSetScreen(
     val initialCategory = if (isEdit) learningSet!!.category else ""
     val initialUnit = if (isEdit) learningSet!!.unit else ""
     val initialScope = if (isEdit) learningSet!!.scope else ""
+    val initialMaterialText = if (isEdit) learningSet!!.materialText else ""
+    val initialImages = if (isEdit) learningSet!!.materialImages else emptyList()
     var name by remember { mutableStateOf(initialName) }
     var subject by remember { mutableStateOf(initialSubject) }
     var category by remember { mutableStateOf(initialCategory) }
     var unit by remember { mutableStateOf(initialUnit) }
     var scope by remember { mutableStateOf(initialScope) }
+    var materialText by remember { mutableStateOf(initialMaterialText) }
+    var existingImages by remember { mutableStateOf(initialImages) }
+    var newImages by remember { mutableStateOf<List<Uri>>(emptyList()) }
     var isSaving by remember { mutableStateOf(false) }
 
     val error by viewModel.error.collectAsState()
@@ -63,20 +85,21 @@ fun CreateLearningSetScreen(
                         coroutineScope.launch {
                             if (isEdit) {
                                 val set = learningSet ?: return@launch
-                                val updated = set.copy(
-                                    name = name,
-                                    subject = subject,
-                                    category = category,
-                                    unit = unit,
-                                    scope = scope
+                                val saved = viewModel.updateLearningSet(
+                                    set = set,
+                                    materialText = materialText,
+                                    keptImagePaths = existingImages,
+                                    removedImagePaths = initialImages.filter { it !in existingImages },
+                                    newImageUris = newImages
                                 )
-                                viewModel.updateLearningSet(updated)
+                                if (saved) onSave()
                             } else {
-                                val result = viewModel.createLearningSet(name, subject, category, unit, scope)
+                                val result = viewModel.createLearningSet(
+                                    name, subject, category, unit, scope, materialText, newImages
+                                )
                                 if (result.isSuccess) onSave()
                             }
                             isSaving = false
-                            if (!isEdit) onSave()
                         }
                     },
                     enabled = canSave,
@@ -174,11 +197,163 @@ fun CreateLearningSetScreen(
                 placeholder = "例: 教科書 p.40〜p.58"
             )
 
+            MaterialSection(
+                materialText = materialText,
+                onMaterialTextChange = { materialText = it },
+                existingImages = existingImages,
+                newImages = newImages,
+                onAddImages = { added ->
+                    val remaining = MaterialImageStore.MAX_PROMPT_IMAGES - existingImages.size - newImages.size
+                    if (remaining > 0) {
+                        newImages = newImages + added.take(remaining)
+                    }
+                },
+                onRemoveExisting = { index ->
+                    existingImages = existingImages.filterIndexed { i, _ -> i != index }
+                },
+                onRemoveNew = { index ->
+                    newImages = newImages.filterIndexed { i, _ -> i != index }
+                }
+            )
+
             error?.let { msg ->
                 Text(text = msg, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
             }
 
             Spacer(modifier = Modifier.height(8.dp))
+        }
+    }
+}
+
+/** 教材（画像 + メモ）セクション */
+@Composable
+private fun MaterialSection(
+    materialText: String,
+    onMaterialTextChange: (String) -> Unit,
+    existingImages: List<String>,
+    newImages: List<Uri>,
+    onAddImages: (List<Uri>) -> Unit,
+    onRemoveExisting: (Int) -> Unit,
+    onRemoveNew: (Int) -> Unit
+) {
+    val totalCount = existingImages.size + newImages.size
+    val atLimit = totalCount >= MaterialImageStore.MAX_PROMPT_IMAGES
+
+    val pickImages = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(MaterialImageStore.MAX_PROMPT_IMAGES)
+    ) { uris ->
+        if (uris.isNotEmpty()) onAddImages(uris)
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(text = "出題元の教材（任意）", fontSize = 15.sp, fontWeight = FontWeight.Bold)
+
+        Text(
+            text = "教材の写真やメモを追加すると、AIがその内容に沿って問題を出題します。",
+            fontSize = 12.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        // 画像サムネイル行
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            existingImages.forEachIndexed { index, path ->
+                MaterialImageThumbnail(
+                    model = File(path),
+                    onRemove = { onRemoveExisting(index) }
+                )
+            }
+            newImages.forEachIndexed { index, uri ->
+                MaterialImageThumbnail(
+                    model = uri,
+                    onRemove = { onRemoveNew(index) }
+                )
+            }
+            if (!atLimit) {
+                Box(
+                    modifier = Modifier
+                        .size(84.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .border(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.outline,
+                            shape = RoundedCornerShape(14.dp)
+                        )
+                        .clickable {
+                            pickImages.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            imageVector = Icons.Rounded.AddPhotoAlternate,
+                            contentDescription = "教材画像を追加",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "追加",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
+        OutlinedTextField(
+            value = materialText,
+            onValueChange = onMaterialTextChange,
+            label = { Text("教材メモ") },
+            placeholder = {
+                Text(
+                    "例: p.40〜45 の定義と例題を出題範囲にする。公式の一覧は画像参照。",
+                    fontSize = 14.sp
+                )
+            },
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 4,
+            maxLines = 10,
+            shape = RoundedCornerShape(16.dp)
+        )
+    }
+}
+
+@Composable
+private fun MaterialImageThumbnail(
+    model: Any,
+    onRemove: () -> Unit
+) {
+    Box {
+        AsyncImage(
+            model = model,
+            contentDescription = "教材画像",
+            modifier = Modifier
+                .size(84.dp)
+                .clip(RoundedCornerShape(14.dp)),
+            contentScale = ContentScale.Crop
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(4.dp)
+                .size(22.dp)
+                .clip(CircleShape)
+                .clickable(onClick = onRemove)
+                .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.6f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = "削除",
+                tint = MaterialTheme.colorScheme.onPrimary,
+                modifier = Modifier.size(14.dp)
+            )
         }
     }
 }

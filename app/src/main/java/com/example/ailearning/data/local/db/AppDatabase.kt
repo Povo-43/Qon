@@ -23,7 +23,7 @@ import com.example.ailearning.domain.model.WidgetConfig
         WidgetConfig::class,
         FocusBlockedApp::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 @TypeConverters(Converters::class)

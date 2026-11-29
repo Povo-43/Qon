@@ -46,6 +46,10 @@ object AppContainer {
     val widgetConfigRepository: WidgetConfigRepository get() = RepositoryModule.provideWidgetConfigRepository(widgetConfigDao)
     val focusRepository: FocusRepository get() = RepositoryModule.provideFocusRepository(focusBlockedAppDao)
 
+    // 教材画像（出題元）の保存・読み込み
+    val materialImageStore: com.example.ailearning.data.local.file.MaterialImageStore
+        get() = com.example.ailearning.data.local.file.MaterialImageStore(appContext)
+
     // API clients
     val openAiClient: OpenAiApiClient get() = NetworkModule.provideOpenAiClient(ioDispatcher, encryptionManager)
     val anthropicClient: AnthropicApiClient get() = NetworkModule.provideAnthropicClient(ioDispatcher, encryptionManager)
@@ -62,7 +66,7 @@ object AppContainer {
     )
 
     // Use cases - Question
-    val generateQuestionsUseCase: GenerateQuestionsUseCase get() = GenerateQuestionsUseCase(aiRepository, questionRepository, learningSetRepository)
+    val generateQuestionsUseCase: GenerateQuestionsUseCase get() = GenerateQuestionsUseCase(aiRepository, questionRepository, learningSetRepository, materialImageStore)
     val getRandomQuestionsUseCase: GetRandomQuestionsUseCase get() = GetRandomQuestionsUseCase(questionRepository)
     val getWeakQuestionsUseCase: GetWeakQuestionsUseCase get() = GetWeakQuestionsUseCase(questionRepository)
     val getQuestionsByCategoryUseCase: GetQuestionsByCategoryUseCase get() = GetQuestionsByCategoryUseCase(questionRepository)

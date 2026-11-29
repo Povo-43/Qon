@@ -32,9 +32,17 @@ object DatabaseModule {
         }
     }
 
+    /** v3 → v4: 学習セットに出題元教材（テキスト・画像パス）を追加。既存データは保持する。 */
+    private val MIGRATION_3_4 = object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE learning_sets ADD COLUMN materialText TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE learning_sets ADD COLUMN materialImages TEXT NOT NULL DEFAULT '[]'")
+        }
+    }
+
     fun provideDatabase(context: Context): AppDatabase {
         return Room.databaseBuilder(context, AppDatabase::class.java, "ai_learning.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
             .fallbackToDestructiveMigration()
             .build()
     }

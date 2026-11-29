@@ -2,6 +2,7 @@ package com.example.ailearning.data.remote.api
 
 import com.example.ailearning.data.remote.model.OpenAiChatRequest
 import com.example.ailearning.data.remote.model.OpenAiChatResponse
+import com.example.ailearning.data.remote.model.OpenAiContentPart
 import com.example.ailearning.data.remote.model.OpenAiMessage
 import com.example.ailearning.data.remote.model.OpenAiResponseFormat
 import com.example.ailearning.data.remote.model.ModelListResponse
@@ -80,9 +81,17 @@ class OpenAiApiClient @Inject constructor(
             val systemPrompt = buildSystemPrompt(request)
             val userPrompt = buildUserPrompt(request)
 
+            // ユーザーメッセージ: 教材画像（あれば）→ 指示テキスト
+            val userParts = buildList {
+                request.materialImages.forEach { image ->
+                    add(OpenAiContentPart.imageBase64(image.mimeType, image.base64Data))
+                }
+                add(OpenAiContentPart.text(userPrompt))
+            }
+
             val messages = listOf(
                 OpenAiMessage("system", systemPrompt),
-                OpenAiMessage("user", userPrompt)
+                OpenAiMessage("user", userParts)
             )
 
             val req = OpenAiChatRequest(
@@ -111,7 +120,7 @@ class OpenAiApiClient @Inject constructor(
             }
 
             val body = response.body() ?: return@withContext Result.failure(Exception("Empty response"))
-            val content = body.choices.firstOrNull()?.message?.content
+            val content = body.choices.firstOrNull()?.message?.content as? String
                 ?: return@withContext Result.failure(Exception("No content"))
 
             val questions = QuestionJsonParser.parse(content)
@@ -167,7 +176,7 @@ class OpenAiApiClient @Inject constructor(
             }
 
             val body = response.body() ?: return@withContext Result.failure(Exception("Empty response"))
-            val content = body.choices.firstOrNull()?.message?.content
+            val content = body.choices.firstOrNull()?.message?.content as? String
                 ?: return@withContext Result.failure(Exception("No content"))
 
             Result.success(
@@ -265,21 +274,22 @@ class OpenAiApiClient @Inject constructor(
     }
 
     private fun buildSystemPrompt(request: GenerateQuestionsRequest): String {
+        val hasMaterial = request.materialText.isNotBlank() || request.materialImages.isNotEmpty()
         return """
             あなたは優秀な問題作成AIです。以下の条件で4択問題を作成してください。
-            
+
             教科: ${request.learningSet.subject}
             科目: ${request.learningSet.category}
             単元: ${request.learningSet.unit}
             学習範囲: ${request.learningSet.scope}
-            
+
             条件:
             - 難易度: ${request.difficultyStart}〜${request.difficultyEnd} (1:易しい〜5:難しい)
             - 問題数: ちょうど${request.count}問（必ず${request.count}個の要素を出力）
             - 重複回避: 既出問題と類似しないこと
-            - 解説は各問2〜3文程度にまとめる
+            ${if (hasMaterial) "- 出題元教材（メモ・添付画像）が示された場合は、その内容・用語・数値の範囲から出題すること（教材に含まれない発展的内容は出さない）\n" else ""}- 解説は各問2〜3文程度にまとめる
             - 出力形式: JSONのみ（前後に説明文やコードフェンスを付けない）
-            
+
             JSON形式:
             {
               "questions": [
@@ -293,7 +303,7 @@ class OpenAiApiClient @Inject constructor(
                 }
               ]
             }
-            
+
             correctAnswer は 0〜3 のインデックス（0 が options の先頭）です。
         """.trimIndent()
     }
@@ -303,13 +313,17 @@ class OpenAiApiClient @Inject constructor(
             "- ${it.questionText} (${it.category}, 難易度${it.difficulty})"
         }
         val exclude = request.excludeQuestionIds.joinToString(", ")
+        val material = QuestionPromptSections.material(request)
+        val trends = QuestionPromptSections.trends(request)
         return """
             以下の条件で${request.count}問の4択問題を生成してください。
-            
+
+            ${if (material.isNotBlank()) "$material\n" else ""}
+            ${if (trends.isNotBlank()) "$trends\n" else ""}
             ${if (previous.isNotBlank()) "既出問題（重複しないよう注意）:\n$previous\n" else ""}
             ${if (exclude.isNotBlank()) "除外ID: $exclude\n" else ""}
             ${if (request.categories.isNotEmpty()) "対象分野: ${request.categories.joinToString(", ")}\n" else ""}
-            
+
             必ず${request.count}問をJSON形式のみで出力してください。
         """.trimIndent()
     }

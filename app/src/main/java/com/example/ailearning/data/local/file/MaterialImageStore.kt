@@ -120,8 +120,8 @@ class MaterialImageStore @Inject constructor(
         /** 保存時の長辺上限（px） */
         private const val MAX_DIMENSION = 1600
 
-        /** プロンプトに添付する最大枚数 */
-        const val MAX_PROMPT_IMAGES = 5
+        /** プロンプトに添付する最大枚数（UIのピッカー上限もこの値）。 */
+        const val MAX_PROMPT_IMAGES = 10
 
         /** 添付をスキップするファイルサイズ上限（異常な大容量ファイルの保険） */
         private const val MAX_FILE_BYTES = 8L * 1024 * 1024

@@ -579,7 +579,7 @@ class OpenAiApiClient @Inject constructor(
 | セクション | 内容 | 出所 |
 |-----------|------|------|
 | 基本情報 | 教科・科目・単元・学習範囲・難易度・問題数 | LearningSet / リクエストパラメータ |
-| 出題元教材 | 教材メモ（自由記述）+ 教材画像（最大5枚・base64） | LearningSet.materialText / materialImages |
+| 出題元教材 | 教材メモ（自由記述）+ 教材画像（最大10枚・base64） | LearningSet.materialText / materialImages |
 | 既出問題の傾向 | 分野別出題数・難易度分布・分野別正答率（弱点） | QuestionTrendSummary（UseCase が DB から集計） |
 | 既出問題一覧 | 直近20問の問題文・分野・難易度（重複回避用） | QuestionRepository.getRecentQuestions |
 | 出力指示 | JSON形式・解説の分量 | 固定 |

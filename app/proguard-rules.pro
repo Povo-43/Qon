@@ -4,6 +4,11 @@
 -keep class * extends dagger.hilt.android.HiltAndroidApp
 -keep class * extends dagger.hilt.android.HiltViewModel
 
+# Gson TypeToken（R8 full mode でもジェネリック署名を保持。匿名 TypeToken の Signature が
+# 削除されると "TypeToken must be created with a type argument" でクラッシュする）
+-keep class com.google.gson.reflect.TypeToken { *; }
+-keep class * extends com.google.gson.reflect.TypeToken { *; }
+
 # Room
 -keep class * extends androidx.room.RoomDatabase
 -keep class * extends androidx.room.RoomDatabase$Callback

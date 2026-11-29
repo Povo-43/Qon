@@ -3,8 +3,9 @@ package com.example.ailearning.domain.model
 import androidx.room.Entity
 import androidx.room.Ignore
 import androidx.room.PrimaryKey
-import com.google.gson.Gson
-import com.google.gson.reflect.TypeToken
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
 
 @Entity(tableName = "widget_configs")
 data class WidgetConfig(
@@ -27,20 +28,18 @@ data class WidgetConfig(
     val currentIndex: Int = 0
 ) {
     @Ignore
-    private val gson = Gson()
+    private val stringListSerializer = ListSerializer(String.serializer())
 
+    // NOTE: Gson の TypeToken は R8 でジェネリック署名が削除されクラッシュするため、
+    // リフレクション不要の kotlinx.serialization を使用する。
     fun getCachedQuestionIdList(): List<String> {
         if (cachedQuestionIds.isBlank()) return emptyList()
-        return try {
-            gson.fromJson<List<String>>(cachedQuestionIds, object : TypeToken<List<String>>() {}.type)
-                ?: emptyList()
-        } catch (e: Exception) {
-            emptyList()
-        }
+        return runCatching { Json.decodeFromString(stringListSerializer, cachedQuestionIds) }
+            .getOrDefault(emptyList())
     }
 
     fun setCachedQuestionIds(ids: List<String>): WidgetConfig {
-        return copy(cachedQuestionIds = gson.toJson(ids))
+        return copy(cachedQuestionIds = Json.encodeToString(stringListSerializer, ids))
     }
 
     /** 表示中の色設定（プリセット + 個別上書き）を解決する。 */

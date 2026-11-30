@@ -16,6 +16,7 @@ import com.example.ailearning.domain.usecase.RecordAnswerUseCase
 import com.example.ailearning.domain.usecase.StartLearningSessionUseCase
 import com.example.ailearning.domain.usecase.EndLearningSessionUseCase
 import com.example.ailearning.di.AppContainer
+import com.example.ailearning.data.log.GenerationLog
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -116,6 +117,8 @@ class LearningViewModel : ViewModel() {
         _sessionComplete.value = false
         answeredQuestionIds.clear()
         sessionAnsweredIds.clear()
+        GenerationLog.clear()
+        GenerationLog.log("学習を開始 (モード: $mode)")
 
         val sessionResult = startSessionUseCase(learningSetId, mode)
         if (sessionResult.isFailure) {
@@ -142,6 +145,7 @@ class LearningViewModel : ViewModel() {
                 val stored = getRandomQuestionsUseCase(learningSetId, count, sessionExclude).getOrElse { emptyList() }
                 if (stored.isNotEmpty()) {
                     deferGeneration = true
+                    GenerationLog.log("保存済みの問題${stored.size}問で開始。新しい問題を裏で生成します")
                     Result.success(stored)
                 } else {
                     generateWithTimeout(learningSetId, count, excludeIds)
@@ -184,6 +188,7 @@ class LearningViewModel : ViewModel() {
                             val fresh = result.getOrDefault(emptyList())
                             if (fresh.isNotEmpty()) {
                                 _questions.value = _questions.value + fresh
+                                GenerationLog.log("＋ 生成した${fresh.size}問を追加しました")
                             }
                         }
                     } finally {
@@ -200,8 +205,12 @@ class LearningViewModel : ViewModel() {
 
     /** 生成を最大 {@link GENERATION_TIMEOUT_MS} まで待ち、超過したらタイムアウト扱いにする。 */
     private suspend fun generateWithTimeout(learningSetId: String, count: Int, excludeIds: List<String> = emptyList()): Result<List<Question>> {
+        GenerationLog.log("AIで問題を生成中… (${count}問)")
         val result = withTimeoutOrNull(GENERATION_TIMEOUT_MS) {
             generateQuestionsUseCase(learningSetId, count, excludeIds)
+        }
+        if (result == null) {
+            GenerationLog.log("⏱ タイムアウト (${GENERATION_TIMEOUT_MS / 1000}秒経過)")
         }
         return result ?: Result.failure(
             Exception(
@@ -219,6 +228,7 @@ class LearningViewModel : ViewModel() {
         generatingJob = null
         _isLoading.value = false
         _isGenerating.value = false
+        GenerationLog.log("生成をキャンセルしました")
     }
 
     fun generateMoreQuestions(learningSetId: String, count: Int = 10) {
@@ -226,6 +236,8 @@ class LearningViewModel : ViewModel() {
         generatingJob = viewModelScope.launch {
             _isGenerating.value = true
             _error.value = null
+            GenerationLog.clear()
+            GenerationLog.log("追加の問題を生成します (${count}問)")
             try {
                 val result = generateWithTimeout(learningSetId, count, answeredQuestionIds.toList())
                 if (result.isSuccess) {
@@ -234,6 +246,7 @@ class LearningViewModel : ViewModel() {
                     if (_currentQuestion.value == null) {
                         _currentQuestion.value = _questions.value.firstOrNull()
                     }
+                    GenerationLog.log("✔ ${newQuestions.size}問を追加しました")
                 } else {
                     _error.value = result.exceptionOrNull()?.message ?: "問題生成に失敗"
                 }

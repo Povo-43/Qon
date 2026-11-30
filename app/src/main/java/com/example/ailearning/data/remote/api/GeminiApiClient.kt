@@ -1,5 +1,6 @@
 package com.example.ailearning.data.remote.api
 
+import com.example.ailearning.data.log.AiHttpEventListener
 import com.example.ailearning.data.remote.model.GeminiRequest
 import com.example.ailearning.data.remote.model.GeminiResponse
 import com.example.ailearning.data.remote.model.GeminiContent
@@ -37,6 +38,7 @@ class GeminiApiClient @Inject constructor(
             .addConverterFactory(GsonConverterFactory.create())
             .client(
                 OkHttpClient.Builder()
+                    .eventListener(AiHttpEventListener("google/$model"))
                     .connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
                     .readTimeout(180, java.util.concurrent.TimeUnit.SECONDS)
                     .build()

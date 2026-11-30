@@ -26,8 +26,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ailearning.data.log.GenerationLog
 import com.example.ailearning.presentation.ui.components.AppTopBar
 import com.example.ailearning.presentation.viewmodel.LearningSetViewModel
 
@@ -84,6 +86,7 @@ fun LearningSetDetailScreen(
                     com.example.ailearning.presentation.work.QuestionPrefetchScheduler
                         .observePreparing(context, learningSetId)
                 }.collectAsState(initial = false)
+                val generationLog by GenerationLog.entries.collectAsState()
 
                 if (isPreparing) {
                     Card(
@@ -94,20 +97,34 @@ fun LearningSetDetailScreen(
                             contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier.fillMaxWidth().padding(14.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            androidx.compose.material3.CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp
-                            )
-                            Text(
-                                text = "AIが問題を準備中…\n完了すると自動でこのセットに追加されます",
-                                fontSize = 12.sp,
-                                lineHeight = 17.sp
-                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                androidx.compose.material3.CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp
+                                )
+                                Text(
+                                    text = "AIが問題を準備中…\n完了すると自動でこのセットに追加されます",
+                                    fontSize = 12.sp,
+                                    lineHeight = 17.sp
+                                )
+                            }
+                            generationLog.lastOrNull()?.message?.let { status ->
+                                Text(
+                                    text = status,
+                                    fontSize = 10.sp,
+                                    lineHeight = 14.sp,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }

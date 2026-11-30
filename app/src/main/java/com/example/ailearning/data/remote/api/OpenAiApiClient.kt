@@ -1,5 +1,6 @@
 package com.example.ailearning.data.remote.api
 
+import com.example.ailearning.data.log.AiHttpEventListener
 import com.example.ailearning.data.remote.model.OpenAiChatRequest
 import com.example.ailearning.data.remote.model.OpenAiChatResponse
 import com.example.ailearning.data.remote.model.OpenAiContentPart
@@ -54,6 +55,7 @@ class OpenAiApiClient @Inject constructor(
 
                 chain.proceed(builder.build())
             }
+            .eventListener(AiHttpEventListener("$providerId/$model"))
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(180, TimeUnit.SECONDS)
             .writeTimeout(60, TimeUnit.SECONDS)

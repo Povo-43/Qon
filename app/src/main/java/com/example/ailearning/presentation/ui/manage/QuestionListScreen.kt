@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Quiz
@@ -29,6 +30,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -44,15 +46,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ailearning.data.log.GenerationLog
 import com.example.ailearning.domain.model.QuestionWithStats
 import com.example.ailearning.presentation.ui.components.AppTopBar
 import com.example.ailearning.presentation.ui.components.EmptyState
 import com.example.ailearning.presentation.ui.components.StatCard
 import com.example.ailearning.presentation.work.GenerationState
+import com.example.ailearning.presentation.work.QuestionPrefetchWorker
 import com.example.ailearning.presentation.viewmodel.QuestionListViewModel
+
+/** 「任意」入力で指定できる最大問数（Worker 側の入力ガードと同じ上限） */
+private const val CUSTOM_COUNT_MAX = 100
 
 /**
  * 学習セットに作成された問題の一覧ページ。
@@ -204,6 +212,14 @@ private fun GenerateCard(
     isRunning: Boolean,
     onGenerate: () -> Unit
 ) {
+    val generationLog by GenerationLog.entries.collectAsState()
+
+    // 「任意」チップ選択時はテキスト入力で問数を指定できる（1〜100問）
+    var isCustomMode by remember { mutableStateOf(false) }
+    var customText by remember { mutableStateOf("") }
+    val customCount = customText.toIntOrNull()?.coerceIn(1, CUSTOM_COUNT_MAX)
+    val effectiveCount = if (isCustomMode) customCount else selectedCount
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
@@ -236,17 +252,57 @@ private fun GenerateCard(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(10, 20, 50).forEach { count ->
                     FilterChip(
-                        selected = selectedCount == count,
-                        onClick = { onCountChange(count) },
+                        selected = !isCustomMode && selectedCount == count,
+                        onClick = {
+                            isCustomMode = false
+                            onCountChange(count)
+                        },
                         label = { Text("${count}問") },
                         enabled = !isRunning
                     )
                 }
+                FilterChip(
+                    selected = isCustomMode,
+                    onClick = {
+                        if (!isCustomMode) {
+                            isCustomMode = true
+                            if (customText.isBlank()) customText = selectedCount.toString()
+                            customCount?.let(onCountChange)
+                        }
+                    },
+                    label = { Text("任意") },
+                    enabled = !isRunning
+                )
+            }
+
+            if (isCustomMode) {
+                OutlinedTextField(
+                    value = customText,
+                    onValueChange = { input ->
+                        val digits = input.filter { it.isDigit() }.take(3)
+                        customText = digits
+                        digits.toIntOrNull()?.let { onCountChange(it.coerceIn(1, CUSTOM_COUNT_MAX)) }
+                    },
+                    label = { Text("生成する問題数") },
+                    suffix = { Text("問") },
+                    placeholder = { Text("1〜${CUSTOM_COUNT_MAX}") },
+                    supportingText = {
+                        Text(
+                            text = if (customCount == null) "1〜${CUSTOM_COUNT_MAX}の半角数字で入力してください"
+                            else "内部では${QuestionPrefetchWorker.MAX_GENERATE_COUNT}問ずつ分割して生成します"
+                        )
+                    },
+                    isError = customCount == null,
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    enabled = !isRunning,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
 
             Button(
                 onClick = onGenerate,
-                enabled = !isRunning,
+                enabled = effectiveCount != null && !isRunning,
                 modifier = Modifier.fillMaxWidth().height(48.dp),
                 shape = RoundedCornerShape(14.dp)
             ) {
@@ -259,8 +315,23 @@ private fun GenerateCard(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("生成中…", fontWeight = FontWeight.SemiBold)
                 } else {
-                    Text("${selectedCount}問をバックグラウンドで生成", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = "${effectiveCount ?: selectedCount}問をバックグラウンドで生成",
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
+            }
+
+            // 実行中は通信の進捗（送信中/思考中/受信中…）を最新のログ1行で見せる
+            if (isRunning) {
+                Text(
+                    text = generationLog.lastOrNull()?.message ?: "バックグラウンド生成を開始しています…",
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }

@@ -11,6 +11,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import com.example.ailearning.data.log.GenerationLog
 import com.example.ailearning.di.AppContainer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -53,8 +54,10 @@ class QuestionPrefetchWorker(private val context: Context, params: WorkerParamet
         if (result.isFailure) {
             // 一時的なネットワーク・レート制限なら数回までリトライ
             return@withContext if (targetSetId != null && runAttemptCount < 3) {
+                GenerationLog.log("⚠ 生成に失敗したためリトライします (${runAttemptCount + 1}/3)")
                 Result.retry()
             } else {
+                GenerationLog.log("✖ バックグラウンド生成に失敗しました (リトライ上限)")
                 Result.failure()
             }
         }
@@ -67,6 +70,7 @@ class QuestionPrefetchWorker(private val context: Context, params: WorkerParamet
         var remaining = count
         while (remaining > 0) {
             val chunk = remaining.coerceAtMost(MAX_GENERATE_COUNT)
+            GenerationLog.log("バックグラウンド生成: ${chunk}問をリクエスト (残り${remaining}問)")
             val result = generate(targetSetId, chunk)
             if (result.isFailure) throw result.exceptionOrNull() ?: Exception("question generation failed")
             remaining -= chunk

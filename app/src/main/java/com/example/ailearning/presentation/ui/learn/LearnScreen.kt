@@ -20,8 +20,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ailearning.data.log.GenerationLog
 import com.example.ailearning.domain.model.AnswerHistory
 import com.example.ailearning.domain.model.LearningSession
 import com.example.ailearning.domain.model.Question
@@ -50,6 +52,7 @@ fun LearnScreen(
     val lastAnswer by viewModel.lastAnswer.collectAsState()
     val sessionComplete by viewModel.sessionComplete.collectAsState()
     val currentQuestionIndex by viewModel.currentQuestionIndex.collectAsState()
+    val generationLog by GenerationLog.entries.collectAsState()
 
     var questionStartedAt by remember { mutableStateOf(System.currentTimeMillis()) }
 
@@ -234,6 +237,7 @@ fun LearnScreen(
                 isVisible = showBlockingLoading,
                 title = "AIが問題を生成中…",
                 subtitle = "4択問題を作成しています。\nモデルによっては1分ほどかかることがあります。",
+                logLines = generationLog.takeLast(4).map { it.display },
                 onCancel = { viewModel.cancelGeneration() }
             )
 
@@ -248,19 +252,32 @@ fun LearnScreen(
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     shadowElevation = 4.dp
                 ) {
-                    Row(
+                    Column(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        androidx.compose.material3.CircularProgressIndicator(
-                            modifier = Modifier.size(14.dp),
-                            strokeWidth = 2.dp
-                        )
-                        Text(
-                            text = "新しい問題を生成中… 完成すると追加されます",
-                            fontSize = 11.sp
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            androidx.compose.material3.CircularProgressIndicator(
+                                modifier = Modifier.size(14.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Text(
+                                text = "新しい問題を生成中… 完成すると追加されます",
+                                fontSize = 11.sp
+                            )
+                        }
+                        generationLog.lastOrNull()?.message?.let { status ->
+                            Text(
+                                text = status,
+                                fontSize = 9.sp,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }

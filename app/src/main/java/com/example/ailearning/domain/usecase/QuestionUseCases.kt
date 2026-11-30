@@ -1,6 +1,7 @@
 package com.example.ailearning.domain.usecase
 
 import com.example.ailearning.data.local.file.MaterialImageStore
+import com.example.ailearning.data.log.GenerationLog
 import com.example.ailearning.domain.model.CategoryTrend
 import com.example.ailearning.domain.model.Question
 import com.example.ailearning.domain.model.QuestionTrendSummary
@@ -27,6 +28,7 @@ class GenerateQuestionsUseCase @Inject constructor(
             if (learningSetResult.isFailure) return Result.failure(learningSetResult.exceptionOrNull() ?: Exception("Learning set not found"))
 
             val learningSet = learningSetResult.getOrNull() ?: return Result.failure(Exception("Learning set not found"))
+            GenerationLog.log("リクエストを組み立て中… (${learningSet.name})")
 
             val existingQuestions = questionRepository.getRecentQuestions(learningSetId, 50).getOrElse { emptyList() }
             val recentExcludeIds = existingQuestions.map { it.id }
@@ -56,6 +58,7 @@ class GenerateQuestionsUseCase @Inject constructor(
             val response = aiRepository.generateQuestions(request).getOrThrow()
 
             val generated = response.questions
+            GenerationLog.log("AI応答を解析: ${generated.size}問を受け取りました (${response.modelUsed})")
             if (generated.isEmpty()) {
                 return Result.failure(
                     Exception(
@@ -80,10 +83,12 @@ class GenerateQuestionsUseCase @Inject constructor(
                 )
             }
 
+            GenerationLog.log("重複除外: ${generated.size}問 → 新規${filteredQuestions.size}問。保存中…")
             questionRepository.insertAll(filteredQuestions).getOrThrow()
 
             Result.success(filteredQuestions)
         } catch (e: Exception) {
+            GenerationLog.log("✖ 問題生成エラー: ${GenerationLog.short(e.message)}")
             Result.failure(e)
         }
     }

@@ -89,17 +89,37 @@ class AdvanceWidgetQuestionUseCase @Inject constructor(
         val config = widgetConfigRepository.getByWidgetId(widgetId).getOrNull() ?: return null
 
         val cachedIds = config.getCachedQuestionIdList()
-        val nextQuestion: Question? = if (cachedIds.isEmpty()) {
-            // 回答統計に基づく重み付き選択（未回答優先・毎回正解の問題は出にくい）
+
+        // キャッシュの末尾まで来たら、同じ並びをループするのではなく
+        // 回答統計に基づいてキャッシュを作り直し、新しい問題を出す。
+        if (cachedIds.isEmpty() || config.currentIndex + 1 >= cachedIds.size) {
             val candidates = questionRepository.getQuestionsWithStats(config.learningSetId, WIDGET_FETCH_LIMIT)
                 .getOrElse { emptyList() }
-            QuestionSelectionPolicy.selectOne(candidates)
-        } else {
-            val nextIndex = ((config.currentIndex + 1).mod(cachedIds.size))
-            widgetConfigRepository.update(config.copy(currentIndex = nextIndex)).getOrThrow()
-            questionRepository.getById(cachedIds[nextIndex]).getOrNull()
+            // 直前に表示していた問題は次のセットからも除外する
+            val currentId = cachedIds.getOrNull(config.currentIndex)
+            val nextQuestions = QuestionSelectionPolicy.select(
+                candidates,
+                config.questionCount,
+                excludeIds = setOfNotNull(currentId)
+            )
+            if (nextQuestions.isNotEmpty()) {
+                val updated = config
+                    .setCachedQuestionIds(nextQuestions.map { it.id })
+                    .copy(currentIndex = 0, lastUpdatedAt = System.currentTimeMillis())
+                widgetConfigRepository.update(updated).getOrThrow()
+                return nextQuestions.first()
+            }
+            // 候補が引けない（問題が1問だけ等）場合は従来どおり先頭へ戻る
+            if (cachedIds.isNotEmpty()) {
+                widgetConfigRepository.update(config.copy(currentIndex = 0)).getOrThrow()
+                return questionRepository.getById(cachedIds.first()).getOrNull()
+            }
+            return null
         }
-        return nextQuestion
+
+        val nextIndex = config.currentIndex + 1
+        widgetConfigRepository.update(config.copy(currentIndex = nextIndex)).getOrThrow()
+        return questionRepository.getById(cachedIds[nextIndex]).getOrNull()
     }
 }
 

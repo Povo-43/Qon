@@ -28,11 +28,20 @@ object WidgetScheduler {
     /**
      * 設定した間隔でキャッシュを更新する定期ワーカー。
      * KEEP は既存スケジュールを維持する（都度リセットを避ける）。replace=true で間隔変更を反映。
+     *
+     * @param advance 定期更新のたびに次の問題へ進めるか。
+     *                これが無いと同じ問題が描き直され続ける（既定 true）。
      */
-    fun schedulePeriodicRefresh(context: Context, widgetId: Int, intervalMinutes: Int, replace: Boolean = false) {
+    fun schedulePeriodicRefresh(
+        context: Context,
+        widgetId: Int,
+        intervalMinutes: Int,
+        replace: Boolean = false,
+        advance: Boolean = true
+    ) {
         val minutes = intervalMinutes.coerceAtLeast(15).toLong()
         val request = PeriodicWorkRequestBuilder<WidgetRefreshWorker>(minutes, TimeUnit.MINUTES)
-            .setInputData(widgetData(widgetId))
+            .setInputData(widgetData(widgetId, advance))
             .build()
         val policy = if (replace) ExistingPeriodicWorkPolicy.UPDATE else ExistingPeriodicWorkPolicy.KEEP
         workManager(context).enqueueUniquePeriodicWork("widget_periodic_$widgetId", policy, request)
@@ -71,6 +80,9 @@ object WidgetScheduler {
         workManager(context).enqueueUniqueWork("widget_delete_$widgetId", ExistingWorkPolicy.REPLACE, request)
     }
 
-    private fun widgetData(widgetId: Int): Data =
-        Data.Builder().putInt("widget_id", widgetId).build()
+    private fun widgetData(widgetId: Int, advance: Boolean = false): Data =
+        Data.Builder()
+            .putInt("widget_id", widgetId)
+            .putBoolean("advance", advance)
+            .build()
 }

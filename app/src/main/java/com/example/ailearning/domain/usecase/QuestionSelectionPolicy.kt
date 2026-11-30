@@ -42,7 +42,11 @@ object QuestionSelectionPolicy {
         random: Random = Random.Default
     ): List<Question> {
         if (count <= 0) return emptyList()
-        val pool = candidates.filter { it.question.id !in excludeIds }
+        val pool = candidates
+            .filter { it.question.id !in excludeIds }
+            // 同じ問題文がDBに複数入っていても二重に出さない。
+            // 代表は回答統計が多い方（未回答の複製が「新規」として復活するのを防ぐ）
+            .distinctByContentHash()
 
         val picked = ArrayList<Question>(count.coerceAtMost(pool.size))
 
@@ -100,6 +104,14 @@ object QuestionSelectionPolicy {
         }
         return picked
     }
+
+    /**
+     * 同じ問題文（contentHash）の候補を1つに畳む。
+     * contentHash が空の古い問題は id 単位（=畳まない）で扱う。
+     */
+    private fun List<QuestionWithStats>.distinctByContentHash(): List<QuestionWithStats> =
+        groupBy { it.question.getContentHash().ifBlank { it.question.id } }
+            .map { (_, group) -> group.maxByOrNull { it.attempts } ?: group.first() }
 
     /** 候補から1問だけ選ぶ。無ければ null。 */
     fun selectOne(

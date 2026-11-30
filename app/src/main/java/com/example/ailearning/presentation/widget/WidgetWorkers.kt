@@ -16,6 +16,8 @@ class WidgetRefreshWorker(private val context: Context, params: WorkerParameters
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val widgetId = inputData.getInt("widget_id", 0)
+        // 定期更新は「同じ問題を描き直す」のではなく次の問題へ進める
+        val advance = inputData.getBoolean("advance", false)
         val manager = AppWidgetManager.getInstance(context)
 
         val config = AppContainer.widgetConfigRepository.getByWidgetId(widgetId).getOrNull()
@@ -31,16 +33,25 @@ class WidgetRefreshWorker(private val context: Context, params: WorkerParameters
             return@withContext Result.success()
         }
 
-        // キャッシュが空なら作成する
-        if (config.getCachedQuestionIdList().isEmpty()) {
+        // キャッシュが空なら作成する（advance の場合は next() が新規作成する）
+        if (!advance && config.getCachedQuestionIdList().isEmpty()) {
             AppContainer.updateWidgetCacheUseCase(widgetId)
         }
 
-        val latestConfig = AppContainer.widgetConfigRepository.getByWidgetId(widgetId).getOrNull() ?: config
-        val question = AppContainer.getWidgetQuestionUseCase(widgetId).getOrNull()
+        val question = if (advance) {
+            AppContainer.advanceWidgetQuestionUseCase.next(widgetId)
+        } else {
+            AppContainer.getWidgetQuestionUseCase(widgetId).getOrNull()
+        }
 
-        // 定期更新スケジュールを確実に用意する（既にあれば KEEP で維持）
-        WidgetScheduler.schedulePeriodicRefresh(context, widgetId, latestConfig.updateIntervalMinutes)
+        val latestConfig = AppContainer.widgetConfigRepository.getByWidgetId(widgetId).getOrNull() ?: config
+
+        // 定期更新スケジュールを確実に用意する。
+        // 既存のスケジュールは UPDATE で維持しつつ入力データを更新する
+        // （旧バージョンで作られた「次問へ進まない」定期実行もここで移行される）
+        WidgetScheduler.schedulePeriodicRefresh(
+            context, widgetId, latestConfig.updateIntervalMinutes, replace = true
+        )
 
         if (question == null) {
             // 学習セットに問題が無い → 裏で事前生成を依頼して次回以降表示される
@@ -173,13 +184,14 @@ class WidgetNextWorker(private val context: Context, params: WorkerParameters) :
         val question = AppContainer.advanceWidgetQuestionUseCase.next(widgetId)
             ?: return@withContext Result.success()
 
+        val latestConfig = AppContainer.widgetConfigRepository.getByWidgetId(widgetId).getOrNull() ?: config
+
         WidgetRenderer.render(
             context, manager, widgetId,
-            config = config,
+            config = latestConfig,
             state = WidgetRenderer.WidgetState(
                 question = question,
-                questionNumber = (AppContainer.widgetConfigRepository.getByWidgetId(widgetId).getOrNull()
-                    ?: config).currentIndex + 1
+                questionNumber = latestConfig.currentIndex + 1
             )
         )
         Result.success()

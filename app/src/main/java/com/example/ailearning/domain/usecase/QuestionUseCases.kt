@@ -70,6 +70,9 @@ class GenerateQuestionsUseCase @Inject constructor(
 
             val filteredQuestions = generated
                 .map { it.toQuestion(learningSetId, response.modelUsed) }
+                // AIが1回の応答内で同じ問題文を複数返すことがある。
+                // DB重複チェックは既存分しか見ないため、ここで同一バッチ内も畳んでおく
+                .distinctBy { it.getContentHash().ifBlank { it.id } }
                 .filter { q ->
                     questionRepository.findByContentHash(learningSetId, q.getContentHash()).getOrNull() == null
                 }
@@ -162,11 +165,11 @@ class GetQuestionsByCategoryUseCase @Inject constructor(
     private val repository: QuestionRepository
 ) {
     operator suspend fun invoke(learningSetId: String, category: String, limit: Int): Result<List<Question>> {
-        return repository.getQuestionsByCategory(learningSetId, category, limit)
+        return repository.getQuestionsByCategory(learningSetId, category, limit).distinctByContentHash()
     }
     
     operator suspend fun invoke(learningSetId: String, category: String, limit: Int, excludeIds: List<String>): Result<List<Question>> {
-        return repository.getQuestionsByCategory(learningSetId, category, limit, excludeIds)
+        return repository.getQuestionsByCategory(learningSetId, category, limit, excludeIds).distinctByContentHash()
     }
 }
 
@@ -174,11 +177,11 @@ class GetQuestionsByDifficultyUseCase @Inject constructor(
     private val repository: QuestionRepository
 ) {
     operator suspend fun invoke(learningSetId: String, difficulty: Int, limit: Int): Result<List<Question>> {
-        return repository.getQuestionsByDifficulty(learningSetId, difficulty, limit)
+        return repository.getQuestionsByDifficulty(learningSetId, difficulty, limit).distinctByContentHash()
     }
     
     operator suspend fun invoke(learningSetId: String, difficulty: Int, limit: Int, excludeIds: List<String>): Result<List<Question>> {
-        return repository.getQuestionsByDifficulty(learningSetId, difficulty, limit, excludeIds)
+        return repository.getQuestionsByDifficulty(learningSetId, difficulty, limit, excludeIds).distinctByContentHash()
     }
 }
 
@@ -186,13 +189,20 @@ class GetWeakQuestionsUseCase @Inject constructor(
     private val repository: QuestionRepository
 ) {
     operator suspend fun invoke(learningSetId: String, limit: Int): Result<List<Question>> {
-        return repository.getWeakQuestions(learningSetId, limit)
+        return repository.getWeakQuestions(learningSetId, limit).distinctByContentHash()
     }
     
     operator suspend fun invoke(learningSetId: String, limit: Int, excludeIds: List<String>): Result<List<Question>> {
-        return repository.getWeakQuestions(learningSetId, limit, excludeIds)
+        return repository.getWeakQuestions(learningSetId, limit, excludeIds).distinctByContentHash()
     }
 }
+
+/**
+ * 同じ問題文（contentHash）の複製を1件に畳む。
+ * contentHash が空の古い問題は id 単位（=畳まない）で扱う。
+ */
+private fun Result<List<Question>>.distinctByContentHash(): Result<List<Question>> =
+    map { questions -> questions.distinctBy { it.getContentHash().ifBlank { it.id } } }
 
 class GetQuestionByIdUseCase @Inject constructor(
     private val repository: QuestionRepository

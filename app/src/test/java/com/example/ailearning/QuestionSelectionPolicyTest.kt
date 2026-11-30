@@ -1,5 +1,6 @@
 package com.example.ailearning
 
+import com.example.ailearning.domain.model.DuplicateCheck
 import com.example.ailearning.domain.model.Question
 import com.example.ailearning.domain.model.QuestionWithStats
 import com.example.ailearning.domain.usecase.QuestionSelectionPolicy
@@ -151,6 +152,39 @@ class QuestionSelectionPolicyTest {
         val candidates = (1..30).map { item("q$it", it % 5, (it * 3) % 5) }
         val result = QuestionSelectionPolicy.select(candidates, 30, random = Random(7))
         assertEquals(result.size, result.map { it.id }.distinct().size)
+    }
+
+    // ---------------------------------------------------------- 同一問題文の重複排除
+
+    private fun itemWithHash(id: String, hash: String, attempts: Int, correct: Int) =
+        QuestionWithStats(
+            question(id).copy(duplicateCheck = DuplicateCheck(contentHash = hash)),
+            attempts,
+            correct
+        )
+
+    @Test
+    fun duplicateContentIsCollapsedToTheMostAttemptedCopy() {
+        val answeredCopy = itemWithHash("copy-answered", "same", attempts = 5, correct = 2)
+        val freshCopy = itemWithHash("copy-fresh", "same", attempts = 0, correct = 0)
+        val other = item("other", 0, 0)
+        val result = QuestionSelectionPolicy.select(
+            listOf(answeredCopy, freshCopy, other), 10, random = Random(1)
+        )
+        assertEquals(2, result.size)
+        // 未回答の複製を「新規問題」として復活させず、統計のある代表だけ残す
+        assertEquals("copy-answered", result.single { it.getContentHash() == "same" }.id)
+    }
+
+    @Test
+    fun duplicatesDoNotFillTheRequestedCount() {
+        val duplicates = (1..5).map { itemWithHash("dup$it", "dup", attempts = 0, correct = 0) }
+        val others = listOf(item("o1", 0, 0), item("o2", 0, 0), item("o3", 0, 0))
+        val result = QuestionSelectionPolicy.select(duplicates + others, 10, random = Random(2))
+        // 同一問題文は1問だけ。残りは素直に他の問題で埋まる
+        assertEquals(4, result.size)
+        assertEquals(1, result.count { it.getContentHash() == "dup" })
+        assertEquals(3, result.count { it.getContentHash().isBlank() })
     }
 
     @Test

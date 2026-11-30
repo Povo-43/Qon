@@ -13,8 +13,8 @@ android {
         applicationId = "com.example.ailearning"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1796009954
-        versionName = "1.6.16"
+        versionCode = 1796038440
+        versionName = "1.6.17"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables.useSupportLibrary = true
     }

@@ -49,6 +49,9 @@ class QuestionPrefetchWorker(private val context: Context, params: WorkerParamet
             } else {
                 prefetch(targetSetId, force)
             }
+        }.onFailure { e ->
+            // ユーザーによる一時停止（キャンセル）はリトライせず素直に終わらせる
+            if (e is kotlinx.coroutines.CancellationException) throw e
         }
 
         if (result.isFailure) {
@@ -64,18 +67,45 @@ class QuestionPrefetchWorker(private val context: Context, params: WorkerParamet
         Result.success()
     }
 
-    /** 指定された問数を生成する（MAX_GENERATE_COUNT ずつ分割）。 */
+    /**
+     * 指定された問数を生成する（MAX_GENERATE_COUNT ずつ分割）。
+     *
+     * - チャンク（20問）が完成するごとに DB に保存されるので、
+     *   問題一覧には生成中でもできた分から順に追加されていく
+     * - 進捗（追加済み/目標）を setProgress で通知し、
+     *   一時停止時に「残りN問」を計算できるようにする
+     * - 重複で削れて目標に届かなかった分は、次のチャンクで補う
+     */
     private suspend fun generateExactly(targetSetId: String, count: Int) {
         val generate = AppContainer.generateQuestionsUseCase
-        var remaining = count
-        while (remaining > 0) {
-            val chunk = remaining.coerceAtMost(MAX_GENERATE_COUNT)
-            GenerationLog.log("バックグラウンド生成: ${chunk}問をリクエスト (残り${remaining}問)")
+        setProgress(progressData(0, count))
+        GenerationLog.log("バックグラウンド生成を開始: ${count}問 (${MAX_GENERATE_COUNT}問ずつ順に追加します)")
+
+        var added = 0
+        var rounds = 0
+        val maxRounds = (count + MAX_GENERATE_COUNT - 1) / MAX_GENERATE_COUNT + DUPLICATE_RETRY_ROUNDS
+        while (added < count && rounds < maxRounds) {
+            rounds++
+            val chunk = (count - added).coerceAtMost(MAX_GENERATE_COUNT)
+            GenerationLog.log("生成リクエスト ${rounds}回目: ${chunk}問 (累計${added}/${count}問)")
             val result = generate(targetSetId, chunk)
             if (result.isFailure) throw result.exceptionOrNull() ?: Exception("question generation failed")
-            remaining -= chunk
+
+            val inserted = result.getOrDefault(emptyList()).size
+            added += inserted
+            setProgress(progressData(added, count))
+            GenerationLog.log("✔ ${inserted}問を一覧に追加 (累計${added}/${count}問)")
+        }
+
+        if (added < count) {
+            GenerationLog.log("⚠ 重複除外のため${added}問で打ち切り（目標${count}問に届きませんでした）")
         }
     }
+
+    private fun progressData(added: Int, total: Int) = Data.Builder()
+        .putInt(KEY_PROGRESS_ADDED, added)
+        .putInt(KEY_PROGRESS_TOTAL, total)
+        .build()
 
     /** @return 生成を試みたセット数 */
     private suspend fun prefetch(targetSetId: String?, force: Boolean): Int {
@@ -131,6 +161,15 @@ class QuestionPrefetchWorker(private val context: Context, params: WorkerParamet
 
         /** 1回の実行で生成する最大セット数（API 消費の暴走を防ぐ） */
         const val MAX_GENERATIONS_PER_RUN = 10
+
+        /** 進捗: 追加済みの問題数 */
+        const val KEY_PROGRESS_ADDED = "progress_added"
+
+        /** 進捗: 目標の問題数（0 以下は進捗を持たない実行） */
+        const val KEY_PROGRESS_TOTAL = "progress_total"
+
+        /** 重複で削れた分を補うための、追加ラウンド数の上限（API 消費の暴走を防ぐ） */
+        const val DUPLICATE_RETRY_ROUNDS = 5
     }
 }
 
@@ -226,7 +265,44 @@ object QuestionPrefetchScheduler {
                     else -> GenerationState.IDLE
                 }
             }
+
+    /**
+     * チャンク生成の進捗（追加済み/目標）。
+     * 実行中・待機中のワークから最新の進捗だけを取り出す。
+     * 目標を持たない実行（閾値ベースの自動補充など）は null になる。
+     */
+    fun observeGenerationProgress(context: Context, learningSetId: String): kotlinx.coroutines.flow.Flow<GenerationProgress?> =
+        workManager(context).getWorkInfosForUniqueWorkFlow(UNIQUE_PREFIX + learningSetId)
+            .map { infos ->
+                infos.asSequence()
+                    .filter {
+                        it.state == androidx.work.WorkInfo.State.ENQUEUED ||
+                            it.state == androidx.work.WorkInfo.State.RUNNING
+                    }
+                    .mapNotNull { info ->
+                        val total = info.progress.getInt(QuestionPrefetchWorker.KEY_PROGRESS_TOTAL, -1)
+                        if (total <= 0) null
+                        else GenerationProgress(
+                            added = info.progress.getInt(QuestionPrefetchWorker.KEY_PROGRESS_ADDED, 0),
+                            total = total
+                        )
+                    }
+                    .maxByOrNull { it.added }
+            }
+
+    /**
+     * 実行中・待機中の生成をすべて停止する（一次停止）。
+     * チャンク単位で保存済みの問題はそのまま残り、VM が最後の進捗から
+     * 「残りN問」を計算して再開ボタンを出せる。
+     */
+    fun cancelGeneration(context: Context, learningSetId: String) {
+        workManager(context).cancelUniqueWork(UNIQUE_PREFIX + learningSetId)
+        GenerationLog.log("⏸ 生成を一時停止しました（追加済みの問題はそのまま残ります）")
+    }
 }
 
 /** バックグラウンド生成の状態 */
 enum class GenerationState { IDLE, RUNNING, FAILED }
+
+/** チャンク生成の進捗（追加済み/目標） */
+data class GenerationProgress(val added: Int, val total: Int)

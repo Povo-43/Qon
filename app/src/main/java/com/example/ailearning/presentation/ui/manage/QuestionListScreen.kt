@@ -21,8 +21,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Quiz
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -30,6 +33,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -55,6 +59,7 @@ import com.example.ailearning.domain.model.QuestionWithStats
 import com.example.ailearning.presentation.ui.components.AppTopBar
 import com.example.ailearning.presentation.ui.components.EmptyState
 import com.example.ailearning.presentation.ui.components.StatCard
+import com.example.ailearning.presentation.work.GenerationProgress
 import com.example.ailearning.presentation.work.GenerationState
 import com.example.ailearning.presentation.work.QuestionPrefetchWorker
 import com.example.ailearning.presentation.viewmodel.QuestionListViewModel
@@ -78,12 +83,15 @@ fun QuestionListScreen(
 ) {
     LaunchedEffect(learningSetId) {
         viewModel.load(learningSetId)
+        viewModel.watchGeneration(learningSetId)
     }
 
     val items by viewModel.items.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
-    val generationState by viewModel.observeGenerationState(learningSetId)
-        .collectAsState(initial = GenerationState.IDLE)
+    val generationState by viewModel.generationState.collectAsState()
+    val generationProgress by viewModel.generationProgress.collectAsState()
+    val resumableCount by viewModel.resumableCount.collectAsState()
+    val isRunning = generationState == GenerationState.RUNNING
 
     var selectedCount by remember { mutableStateOf(10) }
 
@@ -126,8 +134,12 @@ fun QuestionListScreen(
                     GenerateCard(
                         selectedCount = selectedCount,
                         onCountChange = { selectedCount = it },
-                        isRunning = generationState == GenerationState.RUNNING,
-                        onGenerate = { viewModel.requestGeneration(learningSetId, selectedCount) }
+                        isRunning = isRunning,
+                        progress = generationProgress,
+                        resumableCount = resumableCount,
+                        onGenerate = { viewModel.requestGeneration(learningSetId, selectedCount) },
+                        onCancel = { viewModel.cancelGeneration(learningSetId) },
+                        onResume = { viewModel.resumeGeneration(learningSetId) }
                     )
                     if (generationState == GenerationState.FAILED) {
                         Text(
@@ -153,14 +165,19 @@ fun QuestionListScreen(
                     GenerateCard(
                         selectedCount = selectedCount,
                         onCountChange = { selectedCount = it },
-                        isRunning = generationState == GenerationState.RUNNING,
-                        onGenerate = { viewModel.requestGeneration(learningSetId, selectedCount) }
+                        isRunning = isRunning,
+                        progress = generationProgress,
+                        resumableCount = resumableCount,
+                        onGenerate = { viewModel.requestGeneration(learningSetId, selectedCount) },
+                        onCancel = { viewModel.cancelGeneration(learningSetId) },
+                        onResume = { viewModel.resumeGeneration(learningSetId) }
                     )
                 }
-                if (generationState == GenerationState.RUNNING) {
+                if (isRunning) {
                     item(key = "running") {
+                        val progressText = generationProgress?.let { "（${it.added}/${it.total}問）" } ?: ""
                         Text(
-                            text = "AIがバックグラウンドで問題を生成中…\n完成すると自動でこの一覧に追加されます",
+                            text = "AIがバックグラウンドで問題を生成中…$progressText\nできたものから順にこの一覧に追加されます",
                             fontSize = 12.sp,
                             lineHeight = 17.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -210,7 +227,11 @@ private fun GenerateCard(
     selectedCount: Int,
     onCountChange: (Int) -> Unit,
     isRunning: Boolean,
-    onGenerate: () -> Unit
+    progress: GenerationProgress?,
+    resumableCount: Int?,
+    onGenerate: () -> Unit,
+    onCancel: () -> Unit,
+    onResume: () -> Unit
 ) {
     val generationLog by GenerationLog.entries.collectAsState()
 
@@ -289,7 +310,7 @@ private fun GenerateCard(
                     supportingText = {
                         Text(
                             text = if (customCount == null) "1〜${CUSTOM_COUNT_MAX}の半角数字で入力してください"
-                            else "内部では${QuestionPrefetchWorker.MAX_GENERATE_COUNT}問ずつ分割して生成します"
+                            else "${QuestionPrefetchWorker.MAX_GENERATE_COUNT}問ずつ分割し、できた分から順に追加します"
                         )
                     },
                     isError = customCount == null,
@@ -301,24 +322,52 @@ private fun GenerateCard(
             }
 
             Button(
-                onClick = onGenerate,
-                enabled = effectiveCount != null && !isRunning,
+                onClick = if (isRunning) onCancel else onGenerate,
+                enabled = if (isRunning) true else effectiveCount != null,
                 modifier = Modifier.fillMaxWidth().height(48.dp),
-                shape = RoundedCornerShape(14.dp)
+                shape = RoundedCornerShape(14.dp),
+                colors = if (isRunning) {
+                    // 実行中はボタンが「一時停止」に変わる
+                    ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer
+                    )
+                } else {
+                    ButtonDefaults.buttonColors()
+                }
             ) {
                 if (isRunning) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary
+                    Icon(
+                        imageVector = Icons.Rounded.Pause,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("生成中…", fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = if (progress != null) "一時停止（${progress.added}/${progress.total}問）" else "一時停止",
+                        fontWeight = FontWeight.SemiBold
+                    )
                 } else {
                     Text(
                         text = "${effectiveCount ?: selectedCount}問をバックグラウンドで生成",
                         fontWeight = FontWeight.SemiBold
                     )
+                }
+            }
+
+            // 一時停止・失敗した続きから再開できる（保存済みの問題はそのまま）
+            if (!isRunning && resumableCount != null && resumableCount > 0) {
+                OutlinedButton(
+                    onClick = onResume,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Replay,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("前回の残り ${resumableCount}問を再開", fontSize = 13.sp)
                 }
             }
 

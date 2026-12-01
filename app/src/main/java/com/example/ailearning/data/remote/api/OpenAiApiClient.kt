@@ -56,6 +56,7 @@ class OpenAiApiClient @Inject constructor(
                 chain.proceed(builder.build())
             }
             .eventListener(AiHttpEventListener("$providerId/$model"))
+            .addInterceptor(ApiCommunicationInterceptor())
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(180, TimeUnit.SECONDS)
             .writeTimeout(60, TimeUnit.SECONDS)

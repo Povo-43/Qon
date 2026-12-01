@@ -43,6 +43,7 @@ class AnthropicApiClient @Inject constructor(
                 chain.proceed(request)
             }
             .eventListener(AiHttpEventListener("anthropic/$model"))
+            .addInterceptor(ApiCommunicationInterceptor())
             .connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
             .readTimeout(180, java.util.concurrent.TimeUnit.SECONDS)
             .writeTimeout(60, java.util.concurrent.TimeUnit.SECONDS)

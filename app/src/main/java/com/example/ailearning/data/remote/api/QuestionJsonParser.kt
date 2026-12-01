@@ -1,6 +1,7 @@
 package com.example.ailearning.data.remote.api
 
 import com.example.ailearning.domain.model.GeneratedQuestion
+import com.example.ailearning.data.log.GenerationLog
 import com.google.gson.JsonArray
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
@@ -50,10 +51,23 @@ object QuestionJsonParser {
 
     /** AI 応答本文から問題リストへ変換する。失敗時は空リスト。 */
     fun parse(content: String?): List<GeneratedQuestion> {
-        if (content.isNullOrBlank()) return emptyList()
-        val root = extractJson(content) ?: return emptyList()
-        val array = findQuestionArray(root) ?: return emptyList()
-        return array.mapNotNull { parseQuestion(it) }
+        if (content.isNullOrBlank()) {
+            GenerationLog.log("⚠ AI応答が空のため問題を解析できませんでした")
+            return emptyList()
+        }
+        val root = extractJson(content) ?: run {
+            GenerationLog.log("⚠ AI応答からJSONを抽出できませんでした (先頭: ${content.orEmpty().take(120)})")
+            return emptyList()
+        }
+        val array = findQuestionArray(root) ?: run {
+            GenerationLog.log("⚠ JSON内に問題配列が見つかりませんでした (先頭: ${content.orEmpty().take(120)})")
+            return emptyList()
+        }
+        val parsed = array.mapNotNull { parseQuestion(it) }
+        if (parsed.isEmpty() && array.size() > 0) {
+            GenerationLog.log("⚠ 問題配列の${array.size()}件すべてをパースできませんでした (先頭: ${content.orEmpty().take(120)})")
+        }
+        return parsed
     }
 
     /** 本文から JSON 部分だけを取り出す（コードフェンス・前置き・後書きを許容）。 */

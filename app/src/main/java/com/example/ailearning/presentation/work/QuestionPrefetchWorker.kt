@@ -55,12 +55,21 @@ class QuestionPrefetchWorker(private val context: Context, params: WorkerParamet
         }
 
         if (result.isFailure) {
-            // 一時的なネットワーク・レート制限なら数回までリトライ
-            return@withContext if (targetSetId != null && runAttemptCount < 3) {
+            val e = result.exceptionOrNull()
+            val msg = e?.message ?: ""
+            // APIキー未設定・コンテンツなし・JSON解析失敗・すべて重複など、
+            // リトライしても直らない論理エラーは即座に失敗させる
+            val nonRetryable = msg.contains("No API keys") ||
+                msg.contains("No content") ||
+                msg.contains("Empty response") ||
+                msg.contains("解析に失敗") ||
+                msg.contains("すべて既存の問題と重複")
+
+            return@withContext if (targetSetId != null && runAttemptCount < 3 && !nonRetryable) {
                 GenerationLog.log("⚠ 生成に失敗したためリトライします (${runAttemptCount + 1}/3)")
                 Result.retry()
             } else {
-                GenerationLog.log("✖ バックグラウンド生成に失敗しました (リトライ上限)")
+                GenerationLog.log(if (nonRetryable) "✖ リトライ不可のエラーのため生成を終了します" else "✖ バックグラウンド生成に失敗しました (リトライ上限)")
                 Result.failure()
             }
         }

@@ -45,6 +45,7 @@ import com.example.ailearning.presentation.ui.learn.LearnScreen
 import com.example.ailearning.presentation.ui.manage.CreateLearningSetScreen
 import com.example.ailearning.presentation.ui.manage.LearningSetDetailScreen
 import com.example.ailearning.presentation.ui.manage.QuestionListScreen
+import com.example.ailearning.presentation.ui.settings.ApiCommunicationLogScreen
 import com.example.ailearning.presentation.ui.settings.FocusLockScreen
 import com.example.ailearning.presentation.ui.settings.SettingsScreen
 import com.example.ailearning.presentation.ui.statistics.StatisticsScreen
@@ -239,8 +240,23 @@ class MainActivity : ComponentActivity() {
                                 SettingsScreen(
                                     viewModel = settingsViewModel,
                                     onFocusLockClick = { navController.navigate("focus") },
+                                    onApiLogClick = { navController.navigate("apiLog") },
                                     onBack = {
                                         navController.navigate("home") {
+                                            popUpTo(navController.graph.findStartDestination().id) {
+                                                saveState = true
+                                            }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    }
+                                )
+                            }
+
+                            composable("apiLog") {
+                                ApiCommunicationLogScreen(
+                                    onBack = {
+                                        navController.navigate("settings") {
                                             popUpTo(navController.graph.findStartDestination().id) {
                                                 saveState = true
                                             }

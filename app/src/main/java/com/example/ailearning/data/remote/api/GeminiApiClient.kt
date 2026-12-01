@@ -39,6 +39,7 @@ class GeminiApiClient @Inject constructor(
             .client(
                 OkHttpClient.Builder()
                     .eventListener(AiHttpEventListener("google/$model"))
+                    .addInterceptor(ApiCommunicationInterceptor())
                     .connectTimeout(30, java.util.concurrent.TimeUnit.SECONDS)
                     .readTimeout(180, java.util.concurrent.TimeUnit.SECONDS)
                     .build()

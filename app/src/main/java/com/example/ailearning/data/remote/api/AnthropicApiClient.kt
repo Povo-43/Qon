@@ -84,7 +84,7 @@ class AnthropicApiClient @Inject constructor(
             
             val req = AnthropicRequest(
                 model = model,
-                max_tokens = generationMaxTokens(),
+                max_tokens = request.maxTokens ?: generationMaxTokens(),
                 messages = messages,
                 system = systemPrompt,
                 temperature = 0.7

@@ -54,6 +54,14 @@ class SettingsViewModel : ViewModel() {
 
     private var modelFetchJob: Job? = null
 
+    /** AI生成1回あたりの最大出力トークン数（0 = プロバイダ既定値）。 */
+    val defaultMaxTokens: Int
+        get() = AppContainer.settingsPreferences.defaultMaxTokens
+
+    /** AI問題生成のデフォルト問題数（1〜100）。 */
+    val defaultGenerateCount: Int
+        get() = AppContainer.settingsPreferences.defaultGenerateCount
+
     init {
         loadApiKeys()
     }
@@ -192,5 +200,13 @@ class SettingsViewModel : ViewModel() {
         _isFetchingModels.value = false
         _availableModels.value = emptyList()
         _modelFetchError.value = null
+    }
+
+    fun setDefaultMaxTokens(tokens: Int) {
+        AppContainer.settingsPreferences.setDefaultMaxTokens(tokens)
+    }
+
+    fun setDefaultGenerateCount(count: Int) {
+        AppContainer.settingsPreferences.setDefaultGenerateCount(count)
     }
 }

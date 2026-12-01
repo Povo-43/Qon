@@ -77,7 +77,7 @@ class GeminiApiClient @Inject constructor(
                 contents = contents,
                 generationConfig = GeminiGenerationConfig(
                     temperature = 0.7,
-                    maxOutputTokens = 8192,
+                    maxOutputTokens = request.maxTokens ?: 8192,
                     responseMimeType = "application/json"
                 )
             )

@@ -16,7 +16,9 @@ data class GenerateQuestionsRequest(
     /** 出題元の教材画像（base64）。空なら添付なし。 */
     val materialImages: List<MaterialImage> = emptyList(),
     /** 既出問題の傾向（分野別出題数・難易度分布・分野別正答率）。 */
-    val trendSummary: QuestionTrendSummary? = null
+    val trendSummary: QuestionTrendSummary? = null,
+    /** 生成1回あたりの最大出力トークン数。null ならプロバイダ既定値。 */
+    val maxTokens: Int? = null
 )
 
 @Serializable

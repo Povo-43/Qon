@@ -24,6 +24,14 @@ class SettingsPreferences @Inject constructor(
     val soundEffects: Boolean
         get() = prefs.getBoolean("sound_effects", false)
 
+    /** AI生成1回あたりの最大出力トークン数。0 = プロバイダ既定値。 */
+    val defaultMaxTokens: Int
+        get() = prefs.getInt("default_max_tokens", 4096).coerceIn(0, 32768)
+
+    /** AI問題生成のデフォルト問題数（1〜100）。 */
+    val defaultGenerateCount: Int
+        get() = prefs.getInt("default_generate_count", 10).coerceIn(1, 100)
+
     fun setTheme(theme: String) {
         prefs.edit().putString("theme", theme).apply()
     }
@@ -50,6 +58,14 @@ class SettingsPreferences @Inject constructor(
 
     fun setSoundEffects(enabled: Boolean) {
         prefs.edit().putBoolean("sound_effects", enabled).apply()
+    }
+
+    fun setDefaultMaxTokens(tokens: Int) {
+        prefs.edit().putInt("default_max_tokens", tokens.coerceIn(0, 32768)).apply()
+    }
+
+    fun setDefaultGenerateCount(count: Int) {
+        prefs.edit().putInt("default_generate_count", count.coerceIn(1, 100)).apply()
     }
 
     // ---- 集中モード（v1.6.0）----

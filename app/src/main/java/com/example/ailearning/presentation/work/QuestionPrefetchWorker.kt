@@ -97,7 +97,8 @@ class QuestionPrefetchWorker(private val context: Context, params: WorkerParamet
             rounds++
             val chunk = (count - added).coerceAtMost(MAX_GENERATE_COUNT)
             GenerationLog.log("生成リクエスト ${rounds}回目: ${chunk}問 (累計${added}/${count}問)")
-            val result = generate(targetSetId, chunk)
+            val maxTokens = AppContainer.settingsPreferences.defaultMaxTokens.takeIf { it > 0 }
+            val result = generate(targetSetId, chunk, maxTokens = maxTokens)
             if (result.isFailure) throw result.exceptionOrNull() ?: Exception("question generation failed")
 
             val inserted = result.getOrDefault(emptyList()).size
@@ -142,7 +143,8 @@ class QuestionPrefetchWorker(private val context: Context, params: WorkerParamet
             if (unanswered >= targetCount) continue
 
             val needed = (targetCount - unanswered).coerceAtMost(MAX_GENERATE_COUNT)
-            val result = generate(set.id, needed)
+            val maxTokens = AppContainer.settingsPreferences.defaultMaxTokens.takeIf { it > 0 }
+            val result = generate(set.id, needed, maxTokens = maxTokens)
             if (result.isSuccess) {
                 attempted++
             } else {

@@ -102,7 +102,7 @@ class OpenAiApiClient @Inject constructor(
                 messages = messages,
                 temperature = 0.7,
                 response_format = OpenAiResponseFormat("json_object"),
-                max_tokens = 4096
+                max_tokens = request.maxTokens ?: 4096
             )
 
             val response = chat(req)

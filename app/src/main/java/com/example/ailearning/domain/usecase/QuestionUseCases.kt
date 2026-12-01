@@ -18,11 +18,11 @@ class GenerateQuestionsUseCase @Inject constructor(
     private val learningSetRepository: LearningSetRepository,
     private val materialImageStore: MaterialImageStore
 ) {
-    operator suspend fun invoke(learningSetId: String, count: Int = 10): Result<List<Question>> {
-        return invoke(learningSetId, count, emptyList())
+    operator suspend fun invoke(learningSetId: String, count: Int = 10, maxTokens: Int? = null): Result<List<Question>> {
+        return invoke(learningSetId, count, emptyList(), maxTokens)
     }
 
-    operator suspend fun invoke(learningSetId: String, count: Int, excludeIds: List<String>): Result<List<Question>> {
+    operator suspend fun invoke(learningSetId: String, count: Int, excludeIds: List<String>, maxTokens: Int? = null): Result<List<Question>> {
         return try {
             val learningSetResult = learningSetRepository.getByIdOnce(learningSetId)
             if (learningSetResult.isFailure) return Result.failure(learningSetResult.exceptionOrNull() ?: Exception("Learning set not found"))
@@ -52,7 +52,8 @@ class GenerateQuestionsUseCase @Inject constructor(
                 previousQuestions = previousQuestions,
                 materialText = learningSet.materialText,
                 materialImages = materialImages,
-                trendSummary = trendSummary
+                trendSummary = trendSummary,
+                maxTokens = maxTokens
             )
             
             val response = aiRepository.generateQuestions(request).getOrThrow()

@@ -224,6 +224,92 @@ fun SettingsScreen(
                 }
             }
 
+            // API生成設定
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .background(MaterialTheme.colorScheme.tertiary.copy(alpha = 0.14f), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Key,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.tertiary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    "AI生成設定",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    "AIによる問題生成のデフォルト件数と最大出力トークン数を設定します。",
+                                    fontSize = 11.5.sp,
+                                    lineHeight = 16.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        var maxTokens by remember { mutableStateOf(viewModel.defaultMaxTokens.toString()) }
+                        OutlinedTextField(
+                            value = maxTokens,
+                            onValueChange = {
+                                val v = it.filter { it.isDigit() }.take(5)
+                                maxTokens = v
+                                if (v.isNotEmpty()) {
+                                    viewModel.setDefaultMaxTokens(v.toIntOrNull() ?: 0)
+                                }
+                            },
+                            label = { Text("最大出力トークン数（0 = プロバイダ既定値）") },
+                            placeholder = { Text("例: 4096") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        var generateCount by remember { mutableStateOf(viewModel.defaultGenerateCount.toString()) }
+                        OutlinedTextField(
+                            value = generateCount,
+                            onValueChange = {
+                                val v = it.filter { it.isDigit() }.take(3)
+                                generateCount = v
+                                if (v.isNotEmpty()) {
+                                    viewModel.setDefaultGenerateCount(v.toIntOrNull() ?: 10)
+                                }
+                            },
+                            label = { Text("デフォルト問題数（1〜100問）") },
+                            placeholder = { Text("例: 10") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            singleLine = true,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+            }
+
             // 集中モード（v1.6.0）
             item {
                 Card(

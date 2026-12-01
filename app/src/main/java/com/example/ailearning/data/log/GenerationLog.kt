@@ -45,7 +45,11 @@ object GenerationLog {
     fun log(message: String) {
         val entry = Entry(System.currentTimeMillis(), message)
         _entries.update { (it + entry).takeLast(MAX_ENTRIES) }
-        Log.i(TAG, message)
+        try {
+            Log.i(TAG, message)
+        } catch (_: Exception) {
+            // テスト環境など android.util.Log が利用できない場合は無視
+        }
     }
 
     /** 新しい生成を始めるときにログを空にする。 */

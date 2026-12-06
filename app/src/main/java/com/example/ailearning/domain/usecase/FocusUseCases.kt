@@ -3,6 +3,7 @@ package com.example.ailearning.domain.usecase
 import com.example.ailearning.data.local.prefs.SettingsPreferences
 import com.example.ailearning.domain.model.AnswerHistory
 import com.example.ailearning.domain.model.Question
+import com.example.ailearning.domain.model.QuestionWithStats
 import com.example.ailearning.domain.repository.AnswerHistoryRepository
 import com.example.ailearning.domain.repository.LearningSetRepository
 import com.example.ailearning.domain.repository.QuestionRepository
@@ -26,9 +27,9 @@ data class FocusGateQuestion(
 /**
  * ゲートで出す問題を1問取得する。
  *
- * - 設定で学習セットが指定されていればそこから
- * - 未指定なら問題が存在するセットから自動選択
- * - 回答統計に基づく重み付けで選ぶ:
+ * - 設定で学習セットが指定されていればそこから（複数指定可）
+ * - 未指定なら問題が存在するすべてのセットから自動選択
+ * - 指定されたすべてのセットを総合し、回答統計に基づく重み付けで選ぶ:
  *   - 答えたことのない問題を最優先
  *   - 誤答の多い問題はそれなりに出す（復習価値）
  *   - 毎回正解している問題はほとんど出さない
@@ -41,13 +42,16 @@ class GetFocusGateQuestionUseCase @Inject constructor(
     private val settingsPreferences: SettingsPreferences
 ) {
     suspend operator fun invoke(excludeIds: Set<String> = emptySet()): FocusGateQuestion {
-        val setId = settingsPreferences.focusLearningSetId.takeIf { it.isNotBlank() }
-            ?: findSetIdWithQuestions()
+        val setIds = effectiveSetIds()
             ?: return FocusGateQuestion(null, null, poolExhausted = false)
 
-        val candidates = questionRepository.getQuestionsWithStats(setId, FETCH_LIMIT)
-            .getOrDefault(emptyList())
-        if (candidates.isEmpty()) return FocusGateQuestion(null, setId, poolExhausted = false)
+        // すべての対象セットから問題を引き、同一問題の重複登録を排除して総合プールを作る
+        val allCandidates = mutableListOf<QuestionWithStats>()
+        for (setId in setIds) {
+            allCandidates.addAll(questionRepository.getQuestionsWithStats(setId, FETCH_LIMIT).getOrDefault(emptyList()))
+        }
+        val candidates = allCandidates.distinctBy { it.question.id }
+        if (candidates.isEmpty()) return FocusGateQuestion(null, null, poolExhausted = false)
 
         val recent = settingsPreferences.getFocusRecentQuestionIdList() // 古い順
 
@@ -61,26 +65,35 @@ class GetFocusGateQuestionUseCase @Inject constructor(
             val combined = excludeIds + recentExclude
             val picked = QuestionSelectionPolicy.selectOne(candidates, combined)
             if (picked != null) {
-                return FocusGateQuestion(picked, setId, poolExhausted = i > 0)
+                return FocusGateQuestion(picked, picked.learningSetId, poolExhausted = i > 0)
             }
         }
 
         // ここには到達しないはずだが、念のためランダム（=問題が極端に少ない）
-        return FocusGateQuestion(candidates.random().question, setId, poolExhausted = true)
+        val fallback = candidates.random()
+        return FocusGateQuestion(fallback.question, fallback.question.learningSetId, poolExhausted = true)
     }
 
-    private suspend fun findSetIdWithQuestions(): String? {
+    /** ゲートの出題元セットID一覧。未指定なら問題があるすべてのアクティブセット。 */
+    private suspend fun effectiveSetIds(): List<String>? {
+        val configured = settingsPreferences.focusLearningSetIds
+        val ids = if (configured.isNotEmpty()) configured else findSetIdsWithQuestions()
+        return ids.takeIf { it.isNotEmpty() }
+    }
+
+    private suspend fun findSetIdsWithQuestions(): List<String> {
         val sets = runCatching { learningSetRepository.getAllActive().first() }
             .getOrDefault(emptyList())
+        val result = mutableListOf<String>()
         for (set in sets) {
             val count = questionRepository.countByLearningSet(set.id).getOrDefault(0)
-            if (count > 0) return set.id
+            if (count > 0) result.add(set.id)
         }
-        return null
+        return result
     }
 
     companion object {
-        /** 1回の取得で引く問題数。多めに引いて除外後の選択肢を確保する */
+        /** 1セットあたりの取得で引く問題数。多めに引いて除外後の選択肢を確保する */
         private const val FETCH_LIMIT = 100
     }
 }

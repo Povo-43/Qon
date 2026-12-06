@@ -73,9 +73,25 @@ class SettingsPreferences @Inject constructor(
     val focusEnabled: Boolean
         get() = prefs.getBoolean("focus_enabled", false)
 
-    /** ゲートの問題を出す学習セット。空なら自動選択 */
-    val focusLearningSetId: String
-        get() = prefs.getString("focus_learning_set_id", "")!!
+    /** ゲートの問題を出す学習セットIDの一覧。空なら「問題があるすべてのセット」（自動）。 */
+    val focusLearningSetIds: List<String>
+        get() {
+            val ids = prefs.getString("focus_learning_set_ids", "")!!
+                .split(",")
+                .filter { it.isNotBlank() }
+                .distinct()
+            return if (ids.isNotEmpty()) ids
+            // 旧キー（単一セット）からの移行対応
+            else prefs.getString("focus_learning_set_id", "")!!
+                .takeIf { it.isNotBlank() }
+                ?.let { listOf(it) }
+                ?: emptyList()
+        }
+
+    /** ゲートの出題元セットを一括保存。空リスト＝自動（すべてのセットから出題）。 */
+    fun setFocusLearningSetIds(ids: List<String>) {
+        prefs.edit().putString("focus_learning_set_ids", ids.distinct().joinToString(",")).apply()
+    }
 
     /** 解除に必要な正解数（1〜5） */
     val focusRequiredCorrect: Int
@@ -180,10 +196,6 @@ class SettingsPreferences @Inject constructor(
 
     fun setFocusEnabled(enabled: Boolean) {
         prefs.edit().putBoolean("focus_enabled", enabled).apply()
-    }
-
-    fun setFocusLearningSetId(setId: String) {
-        prefs.edit().putString("focus_learning_set_id", setId).apply()
     }
 
     fun setFocusRequiredCorrect(count: Int) {

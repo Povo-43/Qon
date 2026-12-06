@@ -43,8 +43,8 @@ class FocusLockViewModel : ViewModel() {
     private val _focusEnabled = MutableStateFlow(false)
     val focusEnabled: StateFlow<Boolean> = _focusEnabled.asStateFlow()
 
-    private val _learningSetId = MutableStateFlow("")
-    val learningSetId: StateFlow<String> = _learningSetId.asStateFlow()
+    private val _learningSetIds = MutableStateFlow<List<String>>(emptyList())
+    val learningSetIds: StateFlow<List<String>> = _learningSetIds.asStateFlow()
 
     private val _learningSets = MutableStateFlow<List<LearningSet>>(emptyList())
     val learningSets: StateFlow<List<LearningSet>> = _learningSets.asStateFlow()
@@ -96,7 +96,7 @@ class FocusLockViewModel : ViewModel() {
     /** 画面復帰時などに呼んで状態を取り直す */
     fun refresh() {
         _focusEnabled.value = prefs.focusEnabled
-        _learningSetId.value = prefs.focusLearningSetId
+        _learningSetIds.value = prefs.focusLearningSetIds
         _requiredCorrect.value = prefs.focusRequiredCorrect
         _unlockDurationMinutes.value = prefs.focusUnlockDurationMinutes
         _showCorrectAnswer.value = prefs.focusShowCorrectAnswer
@@ -145,24 +145,40 @@ class FocusLockViewModel : ViewModel() {
         }
     }
 
-    /** 問題を今すぐ強制生成する（バックグラウンドでAI問題を生成） */
-    fun forceGenerateQuestions(setId: String) {
+    /** 問題を今すぐ強制生成する（バックグラウンドでAI問題を生成）。設定済みのすべてのセットを対象とする。 */
+    fun forceGenerateQuestions() {
         viewModelScope.launch {
-            AppContainer.appContext.let { ctx ->
-                com.example.ailearning.presentation.work.QuestionPrefetchScheduler
-                    .requestPrefetch(ctx, setId, force = true)
+            val ctx = AppContainer.appContext
+            val ids = effectiveSetIds()
+            if (ids.isEmpty()) return@launch
+            ids.forEach { setId ->
+                QuestionPrefetchScheduler.requestPrefetch(ctx, setId, force = true)
             }
         }
     }
 
-    /** ゲートの問題源となる学習セット。空文字は「自動」 */
-    fun selectLearningSet(setId: String) {
-        prefs.setFocusLearningSetId(setId)
-        _learningSetId.value = setId
-        // ゲートで即座に問題が出せるよう裏で補充
-        if (setId.isNotBlank()) {
-            AppContainer.appContext.let { QuestionPrefetchScheduler.requestPrefetch(it, setId) }
+    /** ゲートの出題元セットを一括設定。空リスト＝自動（すべてのセットから出題）。 */
+    fun selectLearningSetIds(ids: List<String>) {
+        prefs.setFocusLearningSetIds(ids)
+        _learningSetIds.value = ids
+    }
+
+    /** 1 つの学習セットの選択を切り替える（チェックボックス用）。 */
+    fun toggleLearningSet(setId: String) {
+        val current = prefs.focusLearningSetIds.toMutableSet()
+        if (current.contains(setId)) {
+            current.remove(setId)
+        } else {
+            current.add(setId)
         }
+        selectLearningSetIds(current.toList())
+    }
+
+    /** ゲートで実際に使う出題元セットID。空なら有効なすべてのセット。 */
+    private fun effectiveSetIds(): List<String> {
+        val configured = prefs.focusLearningSetIds
+        return if (configured.isNotEmpty()) configured
+        else _learningSets.value.map { it.id }
     }
 
     fun addBlockedApp(entry: InstalledAppEntry) {

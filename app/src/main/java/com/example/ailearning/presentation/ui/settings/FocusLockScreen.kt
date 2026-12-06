@@ -35,11 +35,9 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -83,7 +81,7 @@ fun FocusLockScreen(
     onBack: () -> Unit
 ) {
     val focusEnabled by viewModel.focusEnabled.collectAsState()
-    val learningSetId by viewModel.learningSetId.collectAsState()
+    val learningSetIds by viewModel.learningSetIds.collectAsState()
     val learningSets by viewModel.learningSets.collectAsState()
     val requiredCorrect by viewModel.requiredCorrect.collectAsState()
     val unlockDurationMinutes by viewModel.unlockDurationMinutes.collectAsState()
@@ -97,7 +95,6 @@ fun FocusLockScreen(
     val wrongCount by viewModel.wrongCount.collectAsState()
 
     var showAppPicker by remember { mutableStateOf(false) }
-    var setMenuOpen by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.refresh() }
@@ -281,46 +278,67 @@ fun FocusLockScreen(
                         modifier = Modifier.fillMaxWidth().padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text("ゲートの問題元", fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        ExposedDropdownMenuBox(
-                            expanded = setMenuOpen,
-                            onExpandedChange = { setMenuOpen = it }
+                        Text("ゲートの出題元セット", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+
+                        // 「自動」＝問題があるすべてのセットから出題
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            val selectedLabel = if (learningSetId.isBlank()) {
-                                "自動（問題があるセット）"
-                            } else {
-                                learningSets.firstOrNull { it.id == learningSetId }?.name ?: "自動（問題があるセット）"
-                            }
-                            OutlinedTextField(
-                                value = selectedLabel,
-                                onValueChange = {},
-                                readOnly = true,
-                                modifier = Modifier.fillMaxWidth().menuAnchor(),
-                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = setMenuOpen) },
-                                shape = RoundedCornerShape(14.dp)
+                            Checkbox(
+                                checked = learningSetIds.isEmpty(),
+                                onCheckedChange = { viewModel.selectLearningSetIds(emptyList()) }
                             )
-                            ExposedDropdownMenu(
-                                expanded = setMenuOpen,
-                                onDismissRequest = { setMenuOpen = false }
+                            Text(
+                                "自動（問題があるすべてのセットから出題）",
+                                fontSize = 13.sp,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        // 個別にセットを選択（複数可）
+                        if (learningSets.isNotEmpty()) {
+                            Text(
+                                "個別に選択",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 0.dp, max = 210.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                DropdownMenuItem(
-                                    text = { Text("自動（問題があるセット）") },
-                                    onClick = {
-                                        viewModel.selectLearningSet("")
-                                        setMenuOpen = false
+                                items(learningSets, key = { it.id }) { set ->
+                                    val isChecked = set.id in learningSetIds
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Checkbox(
+                                            checked = isChecked,
+                                            onCheckedChange = { viewModel.toggleLearningSet(set.id) }
+                                        )
+                                        Text(
+                                            text = set.name,
+                                            fontSize = 13.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
                                     }
-                                )
-                                learningSets.forEach { set ->
-                                    DropdownMenuItem(
-                                        text = { Text(set.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                                        onClick = {
-                                            viewModel.selectLearningSet(set.id)
-                                            setMenuOpen = false
-                                        }
-                                    )
                                 }
                             }
+                        } else {
+                            Text(
+                                "学習セットがまだありません。",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
+
                         Text(
                             "選んだセットの問題が少ないと、裏で自動生成して待ち時間ゼロで出題できるようにします",
                             fontSize = 11.sp,
@@ -333,14 +351,7 @@ fun FocusLockScreen(
                         ) {
                             Button(
                                 onClick = {
-                                    val targetSetId = if (learningSetId.isBlank()) {
-                                        learningSets.firstOrNull()?.id ?: ""
-                                    } else {
-                                        learningSetId
-                                    }
-                                    if (targetSetId.isNotBlank()) {
-                                        viewModel.forceGenerateQuestions(targetSetId)
-                                    }
+                                    viewModel.forceGenerateQuestions()
                                 },
                                 modifier = Modifier.weight(1f).height(44.dp),
                                 shape = RoundedCornerShape(14.dp),

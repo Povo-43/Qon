@@ -133,4 +133,22 @@ interface QuestionDao {
         LIMIT :limit
     """)
     suspend fun getQuestionsWithStats(learningSetId: String, limit: Int): List<QuestionWithStats>
+
+    /** 複数の学習セットから、ランダム順で回答統計付きの問題を返す（出題選択用）。 */
+    @Query("""
+        SELECT q.*, COALESCE(s.attempts, 0) AS attempts, COALESCE(s.correct, 0) AS correct
+        FROM questions q
+        LEFT JOIN (
+            SELECT questionId,
+                   COUNT(*) AS attempts,
+                   SUM(CASE WHEN isCorrect THEN 1 ELSE 0 END) AS correct
+            FROM answer_histories
+            WHERE learningSetId IN (:learningSetIds)
+            GROUP BY questionId
+        ) s ON s.questionId = q.id
+        WHERE q.learningSetId IN (:learningSetIds) AND q.isActive = 1
+        ORDER BY RANDOM()
+        LIMIT :limit
+    """)
+    suspend fun getQuestionsWithStats(learningSetIds: List<String>, limit: Int): List<QuestionWithStats>
 }

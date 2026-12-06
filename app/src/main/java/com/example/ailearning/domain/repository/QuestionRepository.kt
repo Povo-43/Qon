@@ -14,6 +14,9 @@ interface QuestionRepository {
 
     /** 出題選択用。ランダム順で回答統計付きの問題を返す。 */
     suspend fun getQuestionsWithStats(learningSetId: String, limit: Int): Result<List<QuestionWithStats>>
+
+    /** 出題選択用。複数の学習セットからランダム順で回答統計付きの問題を返す。 */
+    suspend fun getQuestionsWithStats(learningSetIds: List<String>, limit: Int): Result<List<QuestionWithStats>>
     suspend fun getRandomQuestions(learningSetId: String, limit: Int): Result<List<Question>>
     suspend fun getRandomQuestions(learningSetId: String, limit: Int, excludeIds: List<String>): Result<List<Question>>
     suspend fun getQuestionsByCategory(learningSetId: String, category: String, limit: Int): Result<List<Question>>

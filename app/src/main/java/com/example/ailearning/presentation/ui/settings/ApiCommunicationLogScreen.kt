@@ -2,9 +2,13 @@ package com.example.ailearning.presentation.ui.settings
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -37,7 +41,7 @@ import androidx.compose.ui.unit.sp
 import com.example.ailearning.data.log.ApiCommunicationEntry
 import com.example.ailearning.data.log.ApiCommunicationLog
 import com.example.ailearning.presentation.ui.components.AppTopBar
-import java.io.File
+import java.nio.charset.StandardCharsets
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -76,21 +80,35 @@ fun ApiCommunicationLogScreen(
     }
 
     fun exportToFile() {
-        val dir = context.getExternalFilesDir(null) ?: context.filesDir
-        val file = File(dir, "api_communication_log_${FILE_TIME_FORMAT.format(Date(System.currentTimeMillis()))}.log")
-        file.writeText(ApiCommunicationLog.exportText())
-        scope.launch {
-            Toast.makeText(context, "保存しました: ${file.absolutePath}", Toast.LENGTH_LONG).show()
-        }
-        try {
+        val fileName = "api_communication_log_${FILE_TIME_FORMAT.format(Date(System.currentTimeMillis()))}.log"
+        val text = ApiCommunicationLog.exportText()
+
+        val savedUri = runCatching {
+            val uri = insertDownloadsFile(context, fileName) ?: return@runCatching null
+            context.contentResolver.openOutputStream(uri)!!.use { os ->
+                os.write(text.toByteArray(StandardCharsets.UTF_8))
+            }
+            uri
+        }.getOrNull()
+
+        savedUri?.let { uri ->
+            scope.launch {
+                Toast.makeText(context, "ダウンロードフォルダーに保存しました", Toast.LENGTH_LONG).show()
+            }
             val intent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(Uri.fromFile(file), "text/plain")
+                setDataAndType(uri, "text/plain")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            context.startActivity(intent)
-        } catch (e: Exception) {
+            try {
+                context.startActivity(intent)
+            } catch (e: Exception) {
+                scope.launch {
+                    Toast.makeText(context, "ファイルを開けませんでした: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        } ?: run {
             scope.launch {
-                Toast.makeText(context, "ファイルを開けませんでした: ${e.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, "保存に失敗しました", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -290,6 +308,23 @@ fun ApiCommunicationLogScreen(
                 TextButton(onClick = { showExportDialog = false }) { Text("キャンセル") }
             }
         )
+    }
+}
+
+/** Downloads フォルダーにファイルを作成し、その content URI を返す（スコープドストレージ対応）。 */
+private fun insertDownloadsFile(context: Context, fileName: String): android.net.Uri? {
+    return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, fileName)
+            put(MediaStore.Downloads.MIME_TYPE, "text/plain")
+            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+        }
+        context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+    } else {
+        val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        dir?.mkdirs()
+        val file = java.io.File(dir, fileName)
+        Uri.fromFile(file)
     }
 }
 

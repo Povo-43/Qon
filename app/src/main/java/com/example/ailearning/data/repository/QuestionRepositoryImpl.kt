@@ -17,6 +17,8 @@ class QuestionRepositoryImpl @Inject constructor(
         dao.observeQuestionsWithStats(learningSetId)
     override suspend fun getQuestionsWithStats(learningSetId: String, limit: Int) =
         Result.success(dao.getQuestionsWithStats(learningSetId, limit))
+    override suspend fun getQuestionsWithStats(learningSetIds: List<String>, limit: Int) =
+        Result.success(dao.getQuestionsWithStats(learningSetIds, limit))
     override suspend fun getRandomQuestions(learningSetId: String, limit: Int) = Result.success(dao.getRandomQuestions(learningSetId, limit))
     override suspend fun getRandomQuestions(learningSetId: String, limit: Int, excludeIds: List<String>) = Result.success(dao.getRandomQuestions(learningSetId, limit, excludeIds))
     override suspend fun getQuestionsByCategory(learningSetId: String, category: String, limit: Int) = Result.success(dao.getQuestionsByCategory(learningSetId, category, limit))

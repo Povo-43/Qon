@@ -41,7 +41,8 @@ fun LearningSetDetailScreen(
     onLearnClick: (String, String) -> Unit,
     onQuestionsClick: (String) -> Unit,
     onStatsClick: (String) -> Unit,
-    onEditClick: (String) -> Unit
+    onEditClick: (String) -> Unit,
+    onImportClick: (String) -> Unit
 ) {
     val learningSets by viewModel.learningSets.collectAsState()
     val isLoading by viewModel.isLoading.collectAsState()
@@ -163,6 +164,14 @@ fun LearningSetDetailScreen(
                     Icon(Icons.Rounded.ListAlt, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text("作成された問題一覧を見る", fontWeight = FontWeight.SemiBold)
+                }
+
+                OutlinedButton(
+                    onClick = { onImportClick(learningSetId) },
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Text("テキストから問題を読み込む", fontWeight = FontWeight.SemiBold)
                 }
 
                 FilledTonalButton(

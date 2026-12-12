@@ -43,6 +43,7 @@ import androidx.navigation.navArgument
 import com.example.ailearning.presentation.ui.home.HomeScreen
 import com.example.ailearning.presentation.ui.learn.LearnScreen
 import com.example.ailearning.presentation.ui.manage.CreateLearningSetScreen
+import com.example.ailearning.presentation.ui.manage.ImportQuestionsScreen
 import com.example.ailearning.presentation.ui.manage.LearningSetDetailScreen
 import com.example.ailearning.presentation.ui.manage.QuestionListScreen
 import com.example.ailearning.presentation.ui.settings.ApiCommunicationLogScreen
@@ -162,7 +163,23 @@ class MainActivity : ComponentActivity() {
                                     },
                                     onEditClick = { id ->
                                         navController.navigate("edit/${Uri.encode(id)}")
+                                    },
+                                    onImportClick = { id ->
+                                        navController.navigate("import/${Uri.encode(id)}")
                                     }
+                                )
+                            }
+
+                            composable(
+                                route = "import/{setId}",
+                                arguments = listOf(navArgument("setId") { type = NavType.StringType })
+                            ) { entry ->
+                                val setId = entry.arguments?.getString("setId").orEmpty()
+                                ImportQuestionsScreen(
+                                    viewModel = learningSetViewModel,
+                                    learningSetId = setId,
+                                    onBack = { navController.popBackStack() },
+                                    onImportComplete = { navController.popBackStack() }
                                 )
                             }
 

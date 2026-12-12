@@ -4,9 +4,12 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ailearning.domain.model.LearningSet
+import com.example.ailearning.domain.model.Question
 import com.example.ailearning.domain.usecase.CreateLearningSetUseCase
 import com.example.ailearning.domain.usecase.DeleteLearningSetUseCase
 import com.example.ailearning.domain.usecase.GetLearningSetsUseCase
+import com.example.ailearning.domain.usecase.ImportQuestionsResult
+import com.example.ailearning.domain.usecase.ImportQuestionsUseCase
 import com.example.ailearning.domain.usecase.UpdateLearningSetUseCase
 import com.example.ailearning.di.AppContainer
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,6 +22,7 @@ class LearningSetViewModel : ViewModel() {
     private val updateLearningSetUseCase = AppContainer.updateLearningSetUseCase
     private val deleteLearningSetUseCase = AppContainer.deleteLearningSetUseCase
     private val materialImageStore = AppContainer.materialImageStore
+    private val importQuestionsUseCase = AppContainer.importQuestionsUseCase
 
     private val _learningSets = MutableStateFlow<List<LearningSet>>(emptyList())
     val learningSets: StateFlow<List<LearningSet>> = _learningSets
@@ -28,6 +32,15 @@ class LearningSetViewModel : ViewModel() {
 
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error
+
+    private val _isImporting = MutableStateFlow(false)
+    val isImporting: StateFlow<Boolean> = _isImporting
+
+    private val _importResult = MutableStateFlow<ImportQuestionsResult?>(null)
+    val importResult: StateFlow<ImportQuestionsResult?> = _importResult
+
+    private val _importError = MutableStateFlow<String?>(null)
+    val importError: StateFlow<String?> = _importError
 
     init {
         // RoomのFlowは一度購読すればDB変更を自動反映する
@@ -146,4 +159,24 @@ class LearningSetViewModel : ViewModel() {
     }
 
     fun findById(id: String): LearningSet? = _learningSets.value.firstOrNull { it.id == id }
+
+    /**
+     * テキスト貼り付けから問題を読み込み、指定した学習セットに保存する。
+     */
+    suspend fun importQuestionsFromText(learningSetId: String, text: String): ImportQuestionsResult {
+        _isImporting.value = true
+        _importError.value = null
+        _importResult.value = null
+        return try {
+            val result = importQuestionsUseCase(learningSetId, text)
+            _importResult.value = result
+            result
+        } catch (e: Exception) {
+            val message = e.message ?: "問題の読み込みに失敗しました"
+            _importError.value = message
+            throw e
+        } finally {
+            _isImporting.value = false
+        }
+    }
 }

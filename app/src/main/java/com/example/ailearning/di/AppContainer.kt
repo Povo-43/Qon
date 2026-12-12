@@ -73,6 +73,7 @@ object AppContainer {
     val getQuestionsByDifficultyUseCase: GetQuestionsByDifficultyUseCase get() = GetQuestionsByDifficultyUseCase(questionRepository)
     val getQuestionByIdUseCase: GetQuestionByIdUseCase get() = GetQuestionByIdUseCase(questionRepository)
     val checkDuplicateQuestionUseCase: CheckDuplicateQuestionUseCase get() = CheckDuplicateQuestionUseCase(questionRepository)
+    val importQuestionsUseCase: ImportQuestionsUseCase get() = ImportQuestionsUseCase(questionRepository)
 
     // Use cases - Learning
     val startLearningSessionUseCase: StartLearningSessionUseCase get() = StartLearningSessionUseCase(learningSessionRepository)

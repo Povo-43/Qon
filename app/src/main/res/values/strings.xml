@@ -158,6 +158,48 @@
     <string name="generation_failed_retry">再試行しますか？</string>
     <string name="no_api_key">APIキーが設定されていません\n設定からAPIキーを追加してください</string>
 
+    <!-- Question Import (Paste) -->
+    <string name="import_questions_title">テキストから問題を読み込む</string>
+    <string name="import_questions_hint">問題テキストを貼り付けてください</string>
+    <string name="import_questions_example_title">書式例</string>
+    <string name="import_questions_example">Q: 日本の首都はどこですか？\nO: 東京, 大阪, 京都, 名古屋\nA: 東京\nE: 日本の首都は東京都です。\n\n---\nQ: 2 + 2 は？\nO: 3, 4, 5, 6\nA: 4</string>
+    <string name="import_questions_button">読み込んで保存</string>
+    <string name="import_questions_success">%1$d 問を保存しました</string>
+    <string name="import_questions_parse_error">問題を解析できませんでした。書式を確認してください。</string>
+    <string name="import_questions_no_valid">有効な問題が見つかりませんでした。</string>
+    <string name="import_questions_partial">%1$d 問中 %2$d 問を保存しました（一部は重複または書式不正のためスキップされました）</string>
+
+    <!-- Prompt to teach AI the syntax -->
+    <string name="prompt_copy_button">AI に構文を教えるプロンプトをコピー</string>
+    <string name="prompt_copied">クリップボードにコピーしました</string>
+    <string name="ai_syntax_prompt_title">AI への構文指示プロンプト</string>
+    <string name="ai_syntax_prompt">以下の構文で問題を入力してください。この形式に厳密に従ってください。
+
+【AI フレンドリー構文】
+Q: 問題文
+O: 選択肢A, 選択肢B, 選択肢C, 選択肢D
+A: 正解（選択肢の文章、または 1-4 / A-D）
+E: 解説（任意）
+
+--- で区切って複数の問題を入力できます。
+
+【例】
+Q: 日本の首都はどこですか？
+O: 東京, 大阪, 京都, 名古屋
+A: 東京
+E: 日本の首都は東京都です。
+
+---
+Q: 2 + 2 は？
+O: 3, 4, 5, 6
+A: 4
+
+【ルール】
+- 各問題は Q:, O:, A: で始める（E: は省略可）
+- O: の選択肢はカンマ区切りで 4 つ指定
+- A: は選択肢の文章そのもの、または番号 1-4、文字 A-D で指定
+- 問題間は --- で区切る</string>
+
     <!-- Focus Lock (集中モード) -->
     <string name="focus_service_label">Qon 集中モード</string>
     <string name="focus_service_description">画面ロックを解除するたびに、指定したアプリを使う前に1問出題します。画面の内容は読み取らず、前面アプリのパッケージ名のみを利用します。</string>

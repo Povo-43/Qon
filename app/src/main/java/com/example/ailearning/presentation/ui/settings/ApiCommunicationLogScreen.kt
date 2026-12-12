@@ -260,7 +260,7 @@ fun ApiCommunicationLogScreen(
                                                 color = MaterialTheme.colorScheme.onSurface,
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .background(Color(0xFFF5F5F5), RoundedCornerShape(8.dp))
+                                                    .background(Color(0xFF1E1E1E), RoundedCornerShape(8.dp))
                                                     .padding(10.dp)
                                             )
                                         }
@@ -277,7 +277,7 @@ fun ApiCommunicationLogScreen(
                                                 color = MaterialTheme.colorScheme.onSurface,
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .background(Color(0xFFF5F5F5), RoundedCornerShape(8.dp))
+                                                    .background(Color(0xFF1E1E1E), RoundedCornerShape(8.dp))
                                                     .padding(10.dp)
                                             )
                                         }

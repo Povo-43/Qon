@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ailearning.di.AppContainer
 import com.example.ailearning.domain.model.QuestionWithStats
+import com.example.ailearning.domain.usecase.DeleteQuestionUseCase
 import com.example.ailearning.presentation.work.GenerationProgress
 import com.example.ailearning.presentation.work.GenerationState
 import com.example.ailearning.presentation.work.QuestionPrefetchScheduler
@@ -22,6 +23,7 @@ import kotlinx.coroutines.launch
 class QuestionListViewModel : ViewModel() {
 
     private val questionRepository = AppContainer.questionRepository
+    private val deleteQuestionUseCase = AppContainer.deleteQuestionUseCase
 
     private val _items = MutableStateFlow<List<QuestionWithStats>>(emptyList())
     val items: StateFlow<List<QuestionWithStats>> = _items
@@ -105,5 +107,17 @@ class QuestionListViewModel : ViewModel() {
         val remaining = _resumableCount.value ?: return
         _resumableCount.value = null
         requestGeneration(learningSetId, remaining)
+    }
+
+    /** 問題を1件削除する。 */
+    fun deleteQuestion(questionId: String, onDeleted: () -> Unit) {
+        viewModelScope.launch {
+            val question = questionRepository.getById(questionId).getOrNull()
+            if (question == null) return@launch
+            val result = deleteQuestionUseCase(question)
+            if (result.isSuccess) {
+                onDeleted()
+            }
+        }
     }
 }

@@ -74,6 +74,7 @@ object AppContainer {
     val getQuestionByIdUseCase: GetQuestionByIdUseCase get() = GetQuestionByIdUseCase(questionRepository)
     val checkDuplicateQuestionUseCase: CheckDuplicateQuestionUseCase get() = CheckDuplicateQuestionUseCase(questionRepository)
     val importQuestionsUseCase: ImportQuestionsUseCase get() = ImportQuestionsUseCase(questionRepository)
+    val deleteQuestionUseCase: DeleteQuestionUseCase get() = DeleteQuestionUseCase(questionRepository)
 
     // Use cases - Learning
     val startLearningSessionUseCase: StartLearningSessionUseCase get() = StartLearningSessionUseCase(learningSessionRepository)

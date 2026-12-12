@@ -8,6 +8,7 @@ interface QuestionRepository {
     suspend fun insertAll(questions: List<Question>): Result<List<Long>>
     suspend fun insert(question: Question): Result<Long>
     suspend fun update(question: Question): Result<Int>
+    suspend fun delete(question: Question): Result<Int>
 
     /** 問題一覧ページ用。DB変更を自動反映する。 */
     fun observeQuestionsWithStats(learningSetId: String): Flow<List<QuestionWithStats>>

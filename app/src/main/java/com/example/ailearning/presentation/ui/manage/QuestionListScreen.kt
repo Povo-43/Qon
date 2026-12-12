@@ -21,9 +21,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -32,12 +34,14 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -46,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -54,6 +59,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ailearning.R
 import com.example.ailearning.data.log.GenerationLog
 import com.example.ailearning.domain.model.QuestionWithStats
 import com.example.ailearning.presentation.ui.components.AppTopBar
@@ -94,6 +100,8 @@ fun QuestionListScreen(
     val isRunning = generationState == GenerationState.RUNNING
 
     var selectedCount by remember { mutableStateOf(10) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
+    var questionToDelete by remember { mutableStateOf<QuestionWithStats?>(null) }
 
     val answeredCount = items.count { !it.isUnanswered }
     val accuracyList = items.mapNotNull { it.accuracy }
@@ -195,9 +203,55 @@ fun QuestionListScreen(
                     }
                 }
                 items(items, key = { it.question.id }) { item ->
-                    QuestionRow(item)
+                    QuestionRow(
+                        item,
+                        onDelete = {
+                            questionToDelete = item
+                            showDeleteDialog = true
+                        }
+                    )
                 }
             }
+        }
+
+        if (showDeleteDialog && questionToDelete != null) {
+            AlertDialog(
+                onDismissRequest = {
+                    showDeleteDialog = false
+                    questionToDelete = null
+                },
+                title = {
+                    Text(stringResource(R.string.question_delete_title))
+                },
+                text = {
+                    Text(stringResource(R.string.question_delete_confirm))
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            showDeleteDialog = false
+                            val q = questionToDelete
+                            questionToDelete = null
+                            if (q != null) {
+                                viewModel.deleteQuestion(q.question.id) { }
+                            }
+                        },
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = MaterialTheme.colorScheme.error
+                        )
+                    ) {
+                        Text("削除")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        showDeleteDialog = false
+                        questionToDelete = null
+                    }) {
+                        Text("キャンセル")
+                    }
+                }
+            )
         }
     }
 }
@@ -387,7 +441,7 @@ private fun GenerateCard(
 }
 
 @Composable
-private fun QuestionRow(item: QuestionWithStats) {
+private fun QuestionRow(item: QuestionWithStats, onDelete: () -> Unit) {
     val q = item.question
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -398,14 +452,34 @@ private fun QuestionRow(item: QuestionWithStats) {
             modifier = Modifier.fillMaxWidth().padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Text(
-                text = q.questionText,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                lineHeight = 20.sp,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = q.questionText,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeight = 20.sp,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    onClick = onDelete,
+                    colors = ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    ),
+                    modifier = Modifier.align(Alignment.CenterVertically)
+                ) {
+                    Text(
+                        text = "削除",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,

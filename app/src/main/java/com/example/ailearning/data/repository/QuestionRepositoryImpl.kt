@@ -13,6 +13,7 @@ class QuestionRepositoryImpl @Inject constructor(
     override suspend fun insertAll(questions: List<Question>) = Result.success(dao.insertAll(questions))
     override suspend fun insert(question: Question) = Result.success(dao.insert(question))
     override suspend fun update(question: Question) = Result.success(dao.update(question))
+    override suspend fun delete(question: Question) = Result.success(dao.delete(question))
     override fun observeQuestionsWithStats(learningSetId: String): Flow<List<QuestionWithStats>> =
         dao.observeQuestionsWithStats(learningSetId)
     override suspend fun getQuestionsWithStats(learningSetId: String, limit: Int) =
